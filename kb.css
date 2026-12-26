@@ -96,6 +96,21 @@ html, body {
 #keyboard .hover .decal .keyborder,
 #keyboard .selected .decal .keyborder { border-style: dashed !important; border-width: 1px; }
 
+/* LED indexes, shown over the keys on the RGB Matrix tab */
+#keyboard .led-indexes { pointer-events: none; }
+#keyboard .led-index {
+  width: 24px;
+  height: 16px;
+  margin: 4px 0 0 -12px;
+  border-radius: 8px;
+  font: bold 11px/16px Arial, sans-serif;
+  text-align: center;
+  color: white;
+  background-color: #666;
+}
+#keyboard .led-index.pinned { background-color: #c9302c; }
+#rgb-output { font-family: monospace; font-size: 12px; }
+
 /* Key labels */
 .keylabel>div { display: table-cell; position: static !important; }
 /* Vertical alignment */

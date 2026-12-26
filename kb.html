@@ -37,6 +37,7 @@ All rights reserved.
 <script type="text/javascript" src="extensions.js"></script>
 <script type="text/javascript" src="render.js"></script>
 <script type="text/javascript" src="serial.js"></script>
+<script type="text/javascript" src="led.js"></script>
 <script type="text/javascript" src="kb.js"></script>
 </head>
 <body ng-controller="kbCtrl"
@@ -241,6 +242,10 @@ Nav Bar / Header
          ng-class="{hover: hoveredKey==key, selected: selectedKeys.indexOf(key)>=0, HOMING:key.nub}"
          ng-bind-html="key.html">
       </div>
+      <div ng-if="selTab==6" class="led-indexes">
+        <div ng-repeat="led in rgb.entries track by $index" class="led-index" ng-class="{pinned:led.pinned}"
+             ng-style="{left:led.center.x*54+'px', top:led.center.y*54+'px'}">{{$index}}</div>
+      </div>
     </div>
 
     <div style="line-height:1.2em; padding:3px 5px;" ng-hide="!keyboard.meta.name &amp;&amp; !keyboard.meta.author">
@@ -265,6 +270,7 @@ Nav Bar / Header
     <li ng-class="{active:selTab==2}"><a ng-click="selTab=2" data-toggle="tab"><i class="fa fa-code"></i> Raw data</a></li>
     <li ng-class="{active:selTab==4}"><a ng-click="selTab=4" data-toggle="tab"><i class="fa fa-file-text-o"></i> Summary</a></li>
     <li ng-class="{active:selTab==5}"><a ng-click="selTab=5" data-toggle="tab"><i class="fa fa-wrench"></i> Tools</a></li>
+    <li ng-class="{active:selTab==6}"><a ng-click="selTab=6" data-toggle="tab"><i class="fa fa-lightbulb-o"></i> RGB Matrix</a></li>
   </ul>
   <div id="tab-content" class='col-md-12 col-lg-12 row' ui-keydown="{esc:'focusKb()'}" ng-cloak>
 
@@ -902,6 +908,46 @@ Nav Bar / Header
         </alert>
       </div>
 
+    </div>
+
+    <!-- RGB MATRIX -->
+    <div id="rgbmatrix" ng-class="{hidden:selTab!=6}">
+      <div class="col-md-4 col-lg-4 row">
+        <h5>First LEDs:</h5>
+        <p>Ctrl+click the keys that come first in the LED chain, in chain order, then add them. All other keys are numbered after them.</p>
+        <div class="btn-group btn-group-xs">
+          <button type="button" class="btn btn-success" id="pin-leds" ng-click="pinLeds()" ng-disabled="!selectedKeys.length">Add selected keys</button>
+          <button type="button" class="btn btn-default" id="unpin-leds" ng-click="unpinLeds()" ng-disabled="!rgb.pinned">Clear ({{rgb.pinned}})</button>
+        </div>
+
+        <h5>Remaining keys:</h5>
+        <div class="form-group form-group-sm">
+          <label>Start from
+            <select class="form-control" ng-model="rgb.start">
+              <option value="TL">Top left</option>
+              <option value="TR">Top right</option>
+              <option value="BL">Bottom left</option>
+              <option value="BR">Bottom right</option>
+            </select>
+          </label>
+          <div class="checkbox"><label><input type="checkbox" ng-model="rgb.snake"> Snake (reverse every other row)</label></div>
+          <label>Max X <input type="number" class="form-control" min="1" max="255" ng-model="rgb.maxX"></label>
+          <label>Max Y <input type="number" class="form-control" min="1" max="255" ng-model="rgb.maxY"></label>
+        </div>
+      </div>
+
+      <div class="col-md-8 col-lg-8">
+        <h5>QMK keyboard.json ({{rgb.entries.length}} LEDs):</h5>
+        <div class="alert alert-warning" id="rgb-unmapped" ng-show="rgb.unmapped">
+          {{rgb.unmapped}} key(s) have no matrix position, so they won't trigger reactive effects.
+          Add a <code>row,col</code> legend (e.g. <code>3,0</code>) to each key, as in a VIA layout.
+        </div>
+        <div class="alert alert-warning" id="rgb-duplicates" ng-show="rgb.duplicates">
+          Matrix positions used by more than one key: {{rgb.duplicates}}. If these are alternate layouts, delete the extra keys first.
+        </div>
+        <textarea id="rgb-output" class="form-control" rows="14" readonly ng-model="rgb.output"></textarea>
+        <button type="button" class="btn btn-success btn-xs" style="margin-top:4px;" ng-click="copyRgbOutput()"><i class="fa fa-copy"></i> Copy</button>
+      </div>
     </div>
 
   </div> <!-- END OF TAB CONTENT -->

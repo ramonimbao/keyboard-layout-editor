@@ -267,6 +267,7 @@ var $serial = (typeof(exports) !== 'undefined') ? exports : {};
 			serializeProp(props, "n", key.nub || false, false);
 			serializeProp(props, "l", key.stepped || false, false);
 			serializeProp(props, "d", key.decal || false, false);
+			serializeProp(props, "led", key.led, undefined);
 			if(!isEmptyObject(props)) { row.push(props); }
 			current.labels = ordered.labels;
 			row.push(ordered.labels.join("\n").trimEnd());
@@ -327,6 +328,7 @@ var $serial = (typeof(exports) !== 'undefined') ? exports : {};
 						current.width = current.height = 1;
 						current.x2 = current.y2 = current.width2 = current.height2 = 0;
 						current.nub = current.stepped = current.decal = false;
+						delete current.led;
 
 					} else {
 						if(key.r != null) { if(k!=0) {deserializeError("'r' can only be used on the first key in a row", key);} current.rotation_angle = key.r; }
@@ -354,6 +356,7 @@ var $serial = (typeof(exports) !== 'undefined') ? exports : {};
 						if(key.n) { current.nub = key.n; }
 						if(key.l) { current.stepped = key.l; }
 						if(key.d) { current.decal = key.d; }
+						if(typeof key.led === 'number') { current.led = key.led; }
 						if(key.g != null) { current.ghost = key.g; }
 						if(key.sm) { current.sm = key.sm; }
 						if(key.sb) { current.sb = key.sb; }

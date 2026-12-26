@@ -61,7 +61,8 @@
 			}
 		}
 
-		// The selected tab; 0 == Properties, 1 == Kbd Properties, 3 == Custom Styles, 2 == Raw Data
+		// The selected tab; 0 == Properties, 1 == Kbd Properties, 3 == Custom Styles, 2 == Raw Data,
+		// 4 == Summary, 5 == Tools, 6 == RGB Matrix
 		$scope.selTab = 0;
 
 		// An array used to keep track of the selected keys
@@ -442,6 +443,33 @@
 
 		$scope.moveFromId = null;
 		$scope.moveToId = null;
+		// RGB Matrix tab
+		$scope.rgb = { start:'TL', snake:false, maxX:224, maxY:64, entries:[], output:'' };
+		$scope.$watch(function() {
+			if($scope.selTab !== 6) { return null; }
+			// Return a string, so the watch only fires when something really changed
+			return angular.toJson($led.generate($scope.keys(), $scope.rgb));
+		}, function(json) {
+			if(json === null) { return; }
+			var entries = angular.fromJson(json);
+			$scope.rgb.entries = entries;
+			$scope.rgb.output = $led.toQmkJson(entries);
+			$scope.rgb.pinned = entries.filter(function(e) { return e.pinned; }).length;
+			$scope.rgb.unmapped = entries.filter(function(e) { return !e.matrix; }).length;
+			$scope.rgb.duplicates = $led.duplicates(entries).join(' / ');
+		});
+		$scope.pinLeds = function() {
+			transaction("pin-leds", function() { $led.pin($scope.keys(), $scope.selectedKeys); });
+			$scope.unselectAll();
+		};
+		$scope.unpinLeds = function() {
+			transaction("unpin-leds", function() { $led.unpin($scope.keys()); });
+		};
+		$scope.copyRgbOutput = function() {
+			$('#rgb-output').focus().select();
+			document.execCommand('copy');
+		};
+
 		$scope.moveSingleLegends = function() {
 			var keys = $scope.selectedKeys.length > 0 ? $scope.selectedKeys : $scope.keys();
 			if($scope.moveFromId >= 0 && $scope.moveToId >= 0) {
@@ -1615,6 +1643,10 @@
 			// Perform the transaction
 			transaction("paste", function() {
 				clipCopy.forEach(function(key,i) {
+					// A copy can't share the original's place in the LED chain
+					if($scope.keys().some(function(other) { return other.led === key.led; })) {
+						delete key.led;
+					}
 					key.x += pos.x;
 					key.y += pos.y;
 					renderKey(key);
