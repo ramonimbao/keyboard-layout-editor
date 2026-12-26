@@ -61,7 +61,8 @@
 			}
 		}
 
-		// The selected tab; 0 == Properties, 1 == Kbd Properties, 3 == Custom Styles, 2 == Raw Data
+		// The selected tab; 0 == Properties, 1 == Kbd Properties, 3 == Custom Styles, 2 == Raw Data,
+		// 4 == Summary, 5 == Tools, 6 == QMK
 		$scope.selTab = 0;
 
 		// An array used to keep track of the selected keys
@@ -442,6 +443,62 @@
 
 		$scope.moveFromId = null;
 		$scope.moveToId = null;
+		// QMK tab
+		$scope.qmk = { view:'layout', name:'LAYOUT', row:null, col:null, importText:'', importError:'', entries:[], output:'' };
+		$scope.rgb = { start:'TL', snake:false, maxX:224, maxY:64 };
+		$scope.$watch(function() {
+			if($scope.selTab !== 6) { return null; }
+			// Return a string, so the watch only fires when something really changed
+			var rgb = $scope.qmk.view === 'rgb';
+			return angular.toJson({ rgb:rgb, name:$scope.qmk.name,
+				entries: rgb ? $qmk.generate($scope.keys(), $scope.rgb) : $qmk.layout($scope.keys()) });
+		}, function(json) {
+			if(json === null) { return; }
+			var data = angular.fromJson(json), entries = data.entries;
+			$scope.qmk.entries = entries;
+			$scope.qmk.output = data.rgb ? $qmk.rgbJson(entries) : $qmk.layoutJson(entries, data.name);
+			$scope.qmk.unmapped = entries.filter(function(e) { return !e.matrix; }).length;
+			$scope.qmk.duplicates = $qmk.duplicates(entries).join(' / ');
+		});
+		$scope.pinnedCount = function() { return $qmk.pinned($scope.keys()).length; };
+		$scope.pinLeds = function() {
+			transaction("pin-leds", function() { $qmk.pin($scope.keys(), $scope.selectedKeys); });
+			$scope.unselectAll();
+		};
+		$scope.unpinLeds = function() {
+			transaction("unpin-leds", function() { $qmk.unpin($scope.keys()); });
+		};
+		$scope.assignMatrixRow = function() {
+			canCoalesce = false;
+			transaction("matrix", function() {
+				$qmk.assignRow($scope.selectedKeys, $scope.qmk.row, $scope.qmk.col);
+			});
+			$scope.unselectAll();
+		};
+		$scope.assignMatrixAll = function() {
+			canCoalesce = false;
+			transaction("matrix", function() { $qmk.assignAll($scope.keys()); });
+		};
+		$scope.importQmk = function() {
+			$scope.qmk.importError = '';
+			try {
+				var keys = $qmk.importKeys($scope.qmk.importText);
+				canCoalesce = false;
+				transaction("qmk-import", function() {
+					$scope.keys(keys);
+					keys.forEach(renderKey);
+				});
+				$scope.unselectAll();
+				$scope.qmk.importText = '';
+			} catch(e) {
+				$scope.qmk.importError = e.toString();
+			}
+		};
+		$scope.copyQmkOutput = function() {
+			$('#qmk-output').focus().select();
+			document.execCommand('copy');
+		};
+
 		$scope.moveSingleLegends = function() {
 			var keys = $scope.selectedKeys.length > 0 ? $scope.selectedKeys : $scope.keys();
 			if($scope.moveFromId >= 0 && $scope.moveToId >= 0) {
@@ -1615,6 +1672,11 @@
 			// Perform the transaction
 			transaction("paste", function() {
 				clipCopy.forEach(function(key,i) {
+					// A copy can't share the original's place in the LED chain or the matrix
+					$scope.keys().forEach(function(other) {
+						if(other.led === key.led) { delete key.led; }
+						if(angular.equals(other.matrix, key.matrix)) { delete key.matrix; }
+					});
 					key.x += pos.x;
 					key.y += pos.y;
 					renderKey(key);
