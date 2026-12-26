@@ -96,12 +96,12 @@ html, body {
 #keyboard .hover .decal .keyborder,
 #keyboard .selected .decal .keyborder { border-style: dashed !important; border-width: 1px; }
 
-/* LED indexes, shown over the keys on the RGB Matrix tab */
+/* Matrix positions or LED indexes, shown over the keys on the QMK tab */
 #keyboard .led-indexes { pointer-events: none; }
 #keyboard .led-index {
-  width: 24px;
+  width: 32px;
   height: 16px;
-  margin: 4px 0 0 -12px;
+  margin: 4px 0 0 -16px;
   border-radius: 8px;
   font: bold 11px/16px Arial, sans-serif;
   text-align: center;
@@ -109,7 +109,7 @@ html, body {
   background-color: #666;
 }
 #keyboard .led-index.pinned { background-color: #c9302c; }
-#rgb-output { font-family: monospace; font-size: 12px; }
+#qmk-output, #qmk-import { font-family: monospace; font-size: 12px; }
 
 /* Key labels */
 .keylabel>div { display: table-cell; position: static !important; }

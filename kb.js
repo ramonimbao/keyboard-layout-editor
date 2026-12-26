@@ -62,7 +62,7 @@
 		}
 
 		// The selected tab; 0 == Properties, 1 == Kbd Properties, 3 == Custom Styles, 2 == Raw Data,
-		// 4 == Summary, 5 == Tools, 6 == RGB Matrix
+		// 4 == Summary, 5 == Tools, 6 == QMK
 		$scope.selTab = 0;
 
 		// An array used to keep track of the selected keys
@@ -443,30 +443,59 @@
 
 		$scope.moveFromId = null;
 		$scope.moveToId = null;
-		// RGB Matrix tab
-		$scope.rgb = { start:'TL', snake:false, maxX:224, maxY:64, entries:[], output:'' };
+		// QMK tab
+		$scope.qmk = { view:'layout', name:'LAYOUT', row:0, col:0, importText:'', importError:'', entries:[], output:'' };
+		$scope.rgb = { start:'TL', snake:false, maxX:224, maxY:64 };
 		$scope.$watch(function() {
 			if($scope.selTab !== 6) { return null; }
 			// Return a string, so the watch only fires when something really changed
-			return angular.toJson($led.generate($scope.keys(), $scope.rgb));
+			var rgb = $scope.qmk.view === 'rgb';
+			return angular.toJson({ rgb:rgb, name:$scope.qmk.name,
+				entries: rgb ? $qmk.generate($scope.keys(), $scope.rgb) : $qmk.layout($scope.keys()) });
 		}, function(json) {
 			if(json === null) { return; }
-			var entries = angular.fromJson(json);
-			$scope.rgb.entries = entries;
-			$scope.rgb.output = $led.toQmkJson(entries);
-			$scope.rgb.pinned = entries.filter(function(e) { return e.pinned; }).length;
-			$scope.rgb.unmapped = entries.filter(function(e) { return !e.matrix; }).length;
-			$scope.rgb.duplicates = $led.duplicates(entries).join(' / ');
+			var data = angular.fromJson(json), entries = data.entries;
+			$scope.qmk.entries = entries;
+			$scope.qmk.output = data.rgb ? $qmk.rgbJson(entries) : $qmk.layoutJson(entries, data.name);
+			$scope.qmk.unmapped = entries.filter(function(e) { return !e.matrix; }).length;
+			$scope.qmk.duplicates = $qmk.duplicates(entries).join(' / ');
 		});
+		$scope.pinnedCount = function() { return $qmk.pinned($scope.keys()).length; };
 		$scope.pinLeds = function() {
-			transaction("pin-leds", function() { $led.pin($scope.keys(), $scope.selectedKeys); });
+			transaction("pin-leds", function() { $qmk.pin($scope.keys(), $scope.selectedKeys); });
 			$scope.unselectAll();
 		};
 		$scope.unpinLeds = function() {
-			transaction("unpin-leds", function() { $led.unpin($scope.keys()); });
+			transaction("unpin-leds", function() { $qmk.unpin($scope.keys()); });
 		};
-		$scope.copyRgbOutput = function() {
-			$('#rgb-output').focus().select();
+		$scope.assignMatrixRow = function() {
+			canCoalesce = false;
+			transaction("matrix", function() {
+				$qmk.assignRow($scope.selectedKeys, $scope.qmk.row || 0, $scope.qmk.col || 0);
+			});
+			$scope.unselectAll();
+		};
+		$scope.assignMatrixAll = function() {
+			canCoalesce = false;
+			transaction("matrix", function() { $qmk.assignAll($scope.keys()); });
+		};
+		$scope.importQmk = function() {
+			$scope.qmk.importError = '';
+			try {
+				var keys = $qmk.importKeys($scope.qmk.importText);
+				canCoalesce = false;
+				transaction("qmk-import", function() {
+					$scope.keys(keys);
+					keys.forEach(renderKey);
+				});
+				$scope.unselectAll();
+				$scope.qmk.importText = '';
+			} catch(e) {
+				$scope.qmk.importError = e.toString();
+			}
+		};
+		$scope.copyQmkOutput = function() {
+			$('#qmk-output').focus().select();
 			document.execCommand('copy');
 		};
 
@@ -1643,10 +1672,11 @@
 			// Perform the transaction
 			transaction("paste", function() {
 				clipCopy.forEach(function(key,i) {
-					// A copy can't share the original's place in the LED chain
-					if($scope.keys().some(function(other) { return other.led === key.led; })) {
-						delete key.led;
-					}
+					// A copy can't share the original's place in the LED chain or the matrix
+					$scope.keys().forEach(function(other) {
+						if(other.led === key.led) { delete key.led; }
+						if(angular.equals(other.matrix, key.matrix)) { delete key.matrix; }
+					});
 					key.x += pos.x;
 					key.y += pos.y;
 					renderKey(key);

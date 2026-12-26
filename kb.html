@@ -37,7 +37,7 @@ All rights reserved.
 <script type="text/javascript" src="extensions.js"></script>
 <script type="text/javascript" src="render.js"></script>
 <script type="text/javascript" src="serial.js"></script>
-<script type="text/javascript" src="led.js"></script>
+<script type="text/javascript" src="qmk.js"></script>
 <script type="text/javascript" src="kb.js"></script>
 </head>
 <body ng-controller="kbCtrl"
@@ -243,8 +243,8 @@ Nav Bar / Header
          ng-bind-html="key.html">
       </div>
       <div ng-if="selTab==6" class="led-indexes">
-        <div ng-repeat="led in rgb.entries track by $index" class="led-index" ng-class="{pinned:led.pinned}"
-             ng-style="{left:led.center.x*54+'px', top:led.center.y*54+'px'}">{{$index}}</div>
+        <div ng-repeat="e in qmk.entries track by $index" class="led-index" ng-class="{pinned:e.pinned}"
+             ng-style="{left:e.center.x*54+'px', top:e.center.y*54+'px'}">{{qmk.view=='rgb' ? $index : e.matrix ? e.matrix.join() : '?'}}</div>
       </div>
     </div>
 
@@ -270,7 +270,7 @@ Nav Bar / Header
     <li ng-class="{active:selTab==2}"><a ng-click="selTab=2" data-toggle="tab"><i class="fa fa-code"></i> Raw data</a></li>
     <li ng-class="{active:selTab==4}"><a ng-click="selTab=4" data-toggle="tab"><i class="fa fa-file-text-o"></i> Summary</a></li>
     <li ng-class="{active:selTab==5}"><a ng-click="selTab=5" data-toggle="tab"><i class="fa fa-wrench"></i> Tools</a></li>
-    <li ng-class="{active:selTab==6}"><a ng-click="selTab=6" data-toggle="tab"><i class="fa fa-lightbulb-o"></i> RGB Matrix</a></li>
+    <li ng-class="{active:selTab==6}"><a ng-click="selTab=6" data-toggle="tab"><i class="fa fa-cogs"></i> QMK</a></li>
   </ul>
   <div id="tab-content" class='col-md-12 col-lg-12 row' ui-keydown="{esc:'focusKb()'}" ng-cloak>
 
@@ -910,43 +910,68 @@ Nav Bar / Header
 
     </div>
 
-    <!-- RGB MATRIX -->
-    <div id="rgbmatrix" ng-class="{hidden:selTab!=6}">
+    <!-- QMK -->
+    <div id="qmk" ng-class="{hidden:selTab!=6}">
       <div class="col-md-4 col-lg-4 row">
-        <h5>First LEDs:</h5>
-        <p>Ctrl+click the keys that come first in the LED chain, in chain order, then add them. All other keys are numbered after them.</p>
-        <div class="btn-group btn-group-xs">
-          <button type="button" class="btn btn-success" id="pin-leds" ng-click="pinLeds()" ng-disabled="!selectedKeys.length">Add selected keys</button>
-          <button type="button" class="btn btn-default" id="unpin-leds" ng-click="unpinLeds()" ng-disabled="!rgb.pinned">Clear ({{rgb.pinned}})</button>
+        <div class="btn-group btn-group-sm" style="margin-bottom:8px;">
+          <button type="button" class="btn btn-default" id="view-layout" ng-class="{active:qmk.view=='layout'}" ng-click="qmk.view='layout'">Matrix &amp; layout</button>
+          <button type="button" class="btn btn-default" id="view-rgb" ng-class="{active:qmk.view=='rgb'}" ng-click="qmk.view='rgb'">RGB matrix</button>
         </div>
 
-        <h5>Remaining keys:</h5>
-        <div class="form-group form-group-sm">
-          <label>Start from
-            <select class="form-control" ng-model="rgb.start">
-              <option value="TL">Top left</option>
-              <option value="TR">Top right</option>
-              <option value="BL">Bottom left</option>
-              <option value="BR">Bottom right</option>
-            </select>
-          </label>
-          <div class="checkbox"><label><input type="checkbox" ng-model="rgb.snake"> Snake (reverse every other row)</label></div>
-          <label>Max X <input type="number" class="form-control" min="1" max="255" ng-model="rgb.maxX"></label>
-          <label>Max Y <input type="number" class="form-control" min="1" max="255" ng-model="rgb.maxY"></label>
+        <div ng-show="qmk.view=='layout'">
+          <h5>Matrix positions:</h5>
+          <p>Number every key by its physical row, then fix the ones that are wired differently: select them, and set the matrix row and the column of the leftmost key.</p>
+          <button type="button" class="btn btn-success btn-xs" id="matrix-all" ng-click="assignMatrixAll()">Number all keys</button>
+          <form class="form-inline form-group-sm" style="margin-top:8px;" ng-submit="assignMatrixRow()">
+            <label>Row <input type="number" class="form-control" style="width:70px;" id="matrix-row" min="0" ng-model="qmk.row"></label>
+            <label>First column <input type="number" class="form-control" style="width:70px;" id="matrix-col" min="0" ng-model="qmk.col"></label>
+            <button type="submit" class="btn btn-success btn-sm" id="matrix-assign" ng-disabled="!selectedKeys.length">Set on {{selectedKeys.length}} selected</button>
+          </form>
+
+          <h5>Layout macro:</h5>
+          <input type="text" class="form-control input-sm" id="layout-name" ng-model="qmk.name">
+
+          <h5>Import from keyboard.json:</h5>
+          <textarea id="qmk-import" class="form-control" rows="3" placeholder="Paste a keyboard.json, or just its &quot;layouts&quot; section" ng-model="qmk.importText"></textarea>
+          <button type="button" class="btn btn-default btn-xs" style="margin-top:4px;" id="qmk-import-go" ng-click="importQmk()" ng-disabled="!qmk.importText">Replace the current keys</button>
+          <div class="alert alert-danger" id="qmk-import-error" style="margin-top:8px;" ng-show="qmk.importError">{{qmk.importError}}</div>
+        </div>
+
+        <div ng-show="qmk.view=='rgb'">
+          <h5>First LEDs:</h5>
+          <p>Ctrl+click the keys that come first in the LED chain, in chain order, then add them. All other keys are numbered after them.</p>
+          <div class="btn-group btn-group-xs">
+            <button type="button" class="btn btn-success" id="pin-leds" ng-click="pinLeds()" ng-disabled="!selectedKeys.length">Add selected keys</button>
+            <button type="button" class="btn btn-default" id="unpin-leds" ng-click="unpinLeds()" ng-disabled="!pinnedCount()">Clear ({{pinnedCount()}})</button>
+          </div>
+
+          <h5>Remaining keys:</h5>
+          <div class="form-group form-group-sm">
+            <label>Start from
+              <select class="form-control" ng-model="rgb.start">
+                <option value="TL">Top left</option>
+                <option value="TR">Top right</option>
+                <option value="BL">Bottom left</option>
+                <option value="BR">Bottom right</option>
+              </select>
+            </label>
+            <div class="checkbox"><label><input type="checkbox" ng-model="rgb.snake"> Snake (reverse every other row)</label></div>
+            <label>Max X <input type="number" class="form-control" min="1" max="255" ng-model="rgb.maxX"></label>
+            <label>Max Y <input type="number" class="form-control" min="1" max="255" ng-model="rgb.maxY"></label>
+          </div>
         </div>
       </div>
 
       <div class="col-md-8 col-lg-8">
-        <h5>QMK keyboard.json ({{rgb.entries.length}} LEDs):</h5>
-        <div class="alert alert-warning" id="rgb-unmapped" ng-show="rgb.unmapped">
-          {{rgb.unmapped}} key(s) have no matrix position, so they won't trigger reactive effects.
-          Add a <code>row,col</code> legend (e.g. <code>3,0</code>) to each key, as in a VIA layout.
+        <h5>QMK keyboard.json ({{qmk.entries.length}} {{qmk.view=='rgb' ? 'LEDs' : 'keys'}}):</h5>
+        <div class="alert alert-warning" id="qmk-unmapped" ng-show="qmk.unmapped">
+          {{qmk.unmapped}} key(s) have no matrix position. Set them under <b>Matrix &amp; layout</b>, or with <code>row,col</code> legends as in a VIA layout.
         </div>
-        <div class="alert alert-warning" id="rgb-duplicates" ng-show="rgb.duplicates">
-          Matrix positions used by more than one key: {{rgb.duplicates}}. If these are alternate layouts, delete the extra keys first.
+        <div class="alert alert-warning" id="qmk-duplicates" ng-show="qmk.duplicates">
+          Matrix positions used by more than one key: {{qmk.duplicates}}. If these are alternate layouts, delete the extra keys first.
         </div>
-        <textarea id="rgb-output" class="form-control" rows="14" readonly ng-model="rgb.output"></textarea>
-        <button type="button" class="btn btn-success btn-xs" style="margin-top:4px;" ng-click="copyRgbOutput()"><i class="fa fa-copy"></i> Copy</button>
+        <textarea id="qmk-output" class="form-control" rows="18" readonly ng-model="qmk.output"></textarea>
+        <button type="button" class="btn btn-success btn-xs" style="margin-top:4px;" ng-click="copyQmkOutput()"><i class="fa fa-copy"></i> Copy</button>
       </div>
     </div>
 
