@@ -44,11 +44,17 @@ var $qmk = (typeof(exports) !== 'undefined') ? exports : {};
 		return null;
 	};
 
-	// Give the keys consecutive columns in a single matrix row, from left to right
+	// Give the keys consecutive columns in a single matrix row, from left to right.  If
+	// row or col is null, the keys keep their current one; keys without one are skipped.
 	$qmk.assignRow = function(keys, row, col) {
 		keys.filter(isMappable).sort(function(a,b) {
 			return $qmk.center(a).x - $qmk.center(b).x;
-		}).forEach(function(key,i) { key.matrix = [row, col+i]; });
+		}).forEach(function(key,i) {
+			var current = $qmk.matrix(key);
+			if(current || (row != null && col != null)) {
+				key.matrix = [row != null ? row : current[0], col != null ? col+i : current[1]];
+			}
+		});
 	};
 
 	// Number every key by its physical row & its order within that row

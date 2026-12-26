@@ -444,7 +444,7 @@
 		$scope.moveFromId = null;
 		$scope.moveToId = null;
 		// QMK tab
-		$scope.qmk = { view:'layout', name:'LAYOUT', row:0, col:0, importText:'', importError:'', entries:[], output:'' };
+		$scope.qmk = { view:'layout', name:'LAYOUT', row:null, col:null, importText:'', importError:'', entries:[], output:'' };
 		$scope.rgb = { start:'TL', snake:false, maxX:224, maxY:64 };
 		$scope.$watch(function() {
 			if($scope.selTab !== 6) { return null; }
@@ -471,7 +471,7 @@
 		$scope.assignMatrixRow = function() {
 			canCoalesce = false;
 			transaction("matrix", function() {
-				$qmk.assignRow($scope.selectedKeys, $scope.qmk.row || 0, $scope.qmk.col || 0);
+				$qmk.assignRow($scope.selectedKeys, $scope.qmk.row, $scope.qmk.col);
 			});
 			$scope.unselectAll();
 		};

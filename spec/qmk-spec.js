@@ -136,6 +136,14 @@ describe('QMK layouts', function() {
     expect(exported(keys)).toEqual(layout);
   });
 
+  it('should keep the current row or column when only the other is given', function() {
+    var keys = $serial.deserialize([[{matrix:[3,2]},"",{matrix:[3,5]},"","0,7","Q"]]).keys;
+    $qmk.assignRow(keys, 4, null);
+    expect(keys.map($qmk.matrix)).toEqual([[4,2],[4,5],[4,7],null]);
+    $qmk.assignRow(keys.slice(0,2), null, 0);
+    expect(keys.map($qmk.matrix)).toEqual([[4,0],[4,1],[4,7],null]);
+  });
+
   it('should prefer the matrix property over legends', function() {
     var keys = $serial.deserialize([[{matrix:[4,13]},"0,1","0,2"]]).keys;
     expect(keys.map($qmk.matrix)).toEqual([[4,13],[0,2]]);

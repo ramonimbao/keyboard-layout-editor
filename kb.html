@@ -920,12 +920,12 @@ Nav Bar / Header
 
         <div ng-show="qmk.view=='layout'">
           <h5>Matrix positions:</h5>
-          <p>Number every key by its physical row, then fix the ones that are wired differently: select them, and set the matrix row and the column of the leftmost key.</p>
+          <p>Number every key by its physical row, then fix the ones that are wired differently: select them, and set the matrix row and the column of the leftmost key. Leave either one blank to keep it as it is.</p>
           <button type="button" class="btn btn-success btn-xs" id="matrix-all" ng-click="assignMatrixAll()">Number all keys</button>
           <form class="form-inline form-group-sm" style="margin-top:8px;" ng-submit="assignMatrixRow()">
-            <label>Row <input type="number" class="form-control" style="width:70px;" id="matrix-row" min="0" ng-model="qmk.row"></label>
-            <label>First column <input type="number" class="form-control" style="width:70px;" id="matrix-col" min="0" ng-model="qmk.col"></label>
-            <button type="submit" class="btn btn-success btn-sm" id="matrix-assign" ng-disabled="!selectedKeys.length">Set on {{selectedKeys.length}} selected</button>
+            <label>Row <input type="number" class="form-control" style="width:70px;" id="matrix-row" min="0" placeholder="keep" ng-model="qmk.row"></label>
+            <label>First column <input type="number" class="form-control" style="width:70px;" id="matrix-col" min="0" placeholder="keep" ng-model="qmk.col"></label>
+            <button type="submit" class="btn btn-success btn-sm" id="matrix-assign" ng-disabled="!selectedKeys.length || (qmk.row==null && qmk.col==null)">Set on {{selectedKeys.length}} selected</button>
           </form>
 
           <h5>Layout macro:</h5>
