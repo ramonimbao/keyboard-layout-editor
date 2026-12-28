@@ -609,6 +609,20 @@
 				}
 			}
 		});
+		// After picking a layout option, QMK should get its keys, even if they'd been excluded
+		// before.  They can still be excluded again afterwards.
+		$scope.includeChosen = function(index) {
+			var keys = $scope.keys().filter(function(key) {
+				var option = $via.option(key);
+				return option && option[0] === index && option[1] === $scope.via.chosen[index] && (key.nolayout || key.noled);
+			});
+			if(keys.length) {
+				canCoalesce = false;
+				transaction("exclude", function() {
+					keys.forEach(function(key) { delete key.nolayout; delete key.noled; });
+				});
+			}
+		};
 		$scope.updateVia = function() {
 			// Drop the empty settings, so that they aren't saved
 			function prune(obj) {

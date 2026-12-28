@@ -1034,8 +1034,8 @@ Nav Bar / Header
             <tr ng-repeat="group in via.groups track by group.index" class="form-group-sm">
               <td>{{group.index}}</td>
               <td>
-                <input type="checkbox" id="via-choice-{{group.index}}" ng-if="group.toggle" ng-checked="via.chosen[group.index]==1" ng-click="via.chosen[group.index]=1-via.chosen[group.index]" ng-disabled="!via.preview">
-                <select class="form-control" id="via-choice-{{group.index}}" ng-if="!group.toggle" ng-model="via.chosen[group.index]" ng-options="i as group.choices[i] for i in group.indexes" ng-disabled="!via.preview"></select>
+                <input type="checkbox" id="via-choice-{{group.index}}" ng-if="group.toggle" ng-checked="via.chosen[group.index]==1" ng-click="via.chosen[group.index]=1-via.chosen[group.index]; includeChosen(group.index)" ng-disabled="!via.preview">
+                <select class="form-control" id="via-choice-{{group.index}}" ng-if="!group.toggle" ng-model="via.chosen[group.index]" ng-options="i as group.choices[i] for i in group.indexes" ng-change="includeChosen(group.index)" ng-disabled="!via.preview"></select>
               </td>
               <td><input type="text" class="form-control" id="via-label-{{group.index}}" placeholder="Layout option {{group.index}}" ng-model="meta.via.labels[group.index]" ng-change="updateVia()"></td>
               <td><input type="text" class="form-control" id="via-choices-{{group.index}}" placeholder="e.g. ANSI, ISO" ng-model="meta.via.choices[group.index]" ng-change="updateVia()"></td>
