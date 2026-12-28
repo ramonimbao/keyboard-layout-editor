@@ -201,7 +201,7 @@ Nav Bar / Header
   <!--***********************************************
   Main Keyboard Preview/Editor area
   ************************************************-->
-  <div id="keyboard" ng-cloak tabindex="{{viaKeys ? -1 : 0}}"
+  <div id="keyboard" ng-cloak tabindex="{{viaKeys && selTab==7 ? -1 : 0}}"
      ui-keydown="{ left:'moveKeys(-moveStep,0,$event)',
                  right:'moveKeys(moveStep,0,$event)',
                  up:'moveKeys(0,-moveStep,$event)',
@@ -240,7 +240,7 @@ Nav Bar / Header
          class="key {{key.profile}}"
          ng-mouseover="hoveredKey=key"
          ng-mouseleave="hoveredKey=null"
-         ng-class="{hover: hoveredKey==key, selected: selectedKeys.indexOf(key)>=0, HOMING:key.nub, excluded:(selTab==6 && key.nolayout) || (selTab==8 && key.noled)}"
+         ng-class="{hover: hoveredKey==key, selected: selectedKeys.indexOf(key.source || key)>=0, HOMING:key.nub, excluded:(selTab==6 && key.nolayout) || (selTab==8 && key.noled)}"
          ng-bind-html="key.html">
       </div>
       <div ng-if="isQmkTab()" class="led-indexes">
@@ -256,7 +256,7 @@ Nav Bar / Header
     {{calcKbHeight()}}
   </div>
   <div id="selectionRectangle" ng-style="{display:selRect.display, left:selRect.l+'px', width:selRect.w+'px', top:selRect.t+'px', height:selRect.h+'px'}"></div>
-  <div id="rotationCrosshairs" ng-style="{display:multi.crosshairs, left:(keyboardLeft()+multi.crosshairs_x-1)+'px', top:(keyboardTop()+multi.crosshairs_y-3)+'px'}"><i class="fa fa-crosshairs"></i></div>
+  <div id="rotationCrosshairs" ng-style="{display:viaKeys ? 'none' : multi.crosshairs, left:(keyboardLeft()+multi.crosshairs_x-1)+'px', top:(keyboardTop()+multi.crosshairs_y-3)+'px'}"><i class="fa fa-crosshairs"></i></div>
 
 
   <!--***********************************************
@@ -915,8 +915,27 @@ Nav Bar / Header
 
     <!-- QMK -->
     <div id="qmk" ng-class="{hidden:!isQmkTab()}">
+      <div class="col-md-4 col-lg-4 row">
+      <!-- VIA layout options; shared by both tabs -->
+      <div id="qmk-options" ng-show="via.groups.length">
+        <h5>VIA layout:</h5>
+        <div class="btn-group btn-group-sm" style="margin-bottom:8px;">
+          <button type="button" class="btn btn-default" id="qmk-chosen" ng-class="{active:via.preview}" ng-click="via.preview=true">Chosen layout</button>
+          <button type="button" class="btn btn-default" id="qmk-all" ng-class="{active:!via.preview}" ng-click="via.preview=false">All keys</button>
+        </div>
+        <div class="form-horizontal" ng-show="via.preview">
+          <div class="form-group form-group-sm" ng-repeat="group in via.groups track by group.index">
+            <label class="control-label col-md-6 col-lg-6" for="qmk-choice-{{group.index}}">{{group.name}}:</label>
+            <div class="col-md-6 col-lg-6">
+              <input type="checkbox" style="margin-top:9px;" id="qmk-choice-{{group.index}}" ng-if="group.toggle" ng-checked="via.chosen[group.index]==1" ng-click="via.chosen[group.index]=1-via.chosen[group.index]">
+              <select class="form-control" id="qmk-choice-{{group.index}}" ng-if="!group.toggle" ng-model="via.chosen[group.index]" ng-options="i as group.choices[i] for i in group.indexes"></select>
+            </div>
+          </div>
+        </div>
+      </div>
+
       <!-- RGB Matrix -->
-      <div class="col-md-4 col-lg-4 row" ng-show="selTab==8">
+      <div ng-show="selTab==8">
         <h5>Key properties ({{selectedKeys.length}} selected):</h5>
         <p ng-hide="selectedKeys.length">Select one or more keys to edit their properties.</p>
         <div class="form-horizontal">
@@ -935,7 +954,6 @@ Nav Bar / Header
             </div>
           </div>
         </div>
-        <button type="button" class="btn btn-default btn-xs" id="alternates-led" ng-click="selectAlternates()" ng-disabled="!alternateKeys().length">Select alternate VIA layouts</button>
 
         <div>
           <h5>Automatic numbering:</h5>
@@ -956,7 +974,7 @@ Nav Bar / Header
       </div>
 
       <!-- Layout -->
-      <div class="col-md-4 col-lg-4 row" ng-show="selTab==6">
+      <div ng-show="selTab==6">
         <h5>Key properties ({{selectedKeys.length}} selected):</h5>
         <p ng-hide="selectedKeys.length">Select one or more keys to edit their properties.</p>
         <div class="form-horizontal">
@@ -986,9 +1004,8 @@ Nav Bar / Header
 
         <div>
           <h5>All keys:</h5>
-          <p>Number every key by its physical row, then fix the ones that are wired differently.</p>
+          <p>Number every key shown by its physical row, then fix the ones that are wired differently.</p>
           <button type="button" class="btn btn-success btn-xs" id="matrix-all" ng-click="assignMatrixAll()">Number all keys</button>
-          <button type="button" class="btn btn-default btn-xs" id="alternates-layout" ng-click="selectAlternates()" ng-disabled="!alternateKeys().length">Select alternate VIA layouts</button>
 
           <h5>Layout macro:</h5>
           <input type="text" class="form-control input-sm" id="layout-name" ng-model="qmk.name">
@@ -998,7 +1015,7 @@ Nav Bar / Header
           <button type="button" class="btn btn-default btn-xs" style="margin-top:4px;" id="qmk-import-go" ng-click="importQmk()" ng-disabled="!qmk.importText">Replace the current keys</button>
           <div class="alert alert-danger" id="qmk-import-error" style="margin-top:8px;" ng-show="qmk.importError">{{qmk.importError}}</div>
         </div>
-
+      </div>
       </div>
 
       <div class="col-md-8 col-lg-8">
@@ -1007,7 +1024,10 @@ Nav Bar / Header
           {{qmk.unmapped}} key(s) have no matrix position. Set them on the <b>QMK Layout</b> tab, or with <code>row,col</code> legends as in a VIA layout.
         </div>
         <div class="alert alert-warning" id="qmk-duplicates" ng-show="qmk.duplicates">
-          Matrix positions used by more than one key: {{qmk.duplicates}}. If these are alternate layouts, exclude the extra keys.
+          Matrix positions used by more than one key: {{qmk.duplicates}}. <span ng-show="via.groups.length && !via.preview">Switch to <b>Chosen layout</b> to leave out the alternates.</span>
+        </div>
+        <div class="alert alert-info" id="qmk-missing" ng-show="qmk.missing">
+          Matrix positions that aren't in the chosen layout: {{qmk.missing}}. Choose other layout options if they should be included.
         </div>
         <div class="alert alert-warning" id="qmk-misplaced" ng-show="qmk.misplaced">
           Some keys could not get the LED index you gave them, since it's used twice or is past the last LED: {{qmk.misplaced}}

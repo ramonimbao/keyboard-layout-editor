@@ -35,6 +35,22 @@ describe('VIA definitions', function() {
     expect(positions({4:1}, ['5,12','5,13'])).toEqual({'5,12':[12.25,4.25,1.75], '5,13':[14,4.25,1]});
   });
 
+  it('should give QMK the chosen layout, and tell which switches it lacks', function() {
+    function qmk(chosen) {
+      var shown = $via.simulate(keys, chosen).map(function(k) { return Object.assign({}, k.key, {x:k.x, y:k.y}); });
+      var entries = $qmk.layout(shown);
+      expect($qmk.duplicates(entries)).toEqual([]);
+      return { data: entries.map(function(e) { return e.data; }), missing: $qmk.missing(keys, entries, 'nolayout') };
+    }
+    expect(qmk({}).missing).toEqual(['4,13','5,1','5,13']);
+    var split = qmk({1:1, 2:1, 3:1, 4:1});
+    expect(split.missing).toEqual([]);
+    expect(split.data.length).toBe(90);
+    expect(split.data).toContain({matrix:[4,13], x:14, y:1.25});
+    expect(split.data).toContain({matrix:[2,13], x:13.75, y:2.25, w:1.25, h:2});
+    expect(split.data).toContain({matrix:[4,12], x:12.75, y:3.25});
+  });
+
   it('should generate a definition', function() {
     var settings = Object.assign({ labels:{1:'Split Backspace', 2:'Enter'}, choices:{2:'ANSI, ISO'}, lighting:'qmk_rgb_matrix' }, ids);
     var result = $via.generate(keys, settings);
