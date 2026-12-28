@@ -383,6 +383,16 @@ var $via = (typeof(exports) !== 'undefined') ? exports : {};
 		assignAlternates(keys);
 	};
 
+	// The matrix positions that can't be read from the keys themselves, because the top-left legend
+	// isn't the "row,col" that VIA uses.  Returns { center, matrix } for each of those keys.
+	$via.unlabeled = function(keys) {
+		return keys.filter(function(key) {
+			var matrix = $qmk.matrix(key);
+			if(key.decal || key.ghost || (!matrix && encoder(key))) { return false; }
+			return !matrix || (key.labels[0] || '').replace(/\s/g, '') !== matrix.join(',');
+		}).map(function(key) { return { center:$qmk.center(key), matrix:$qmk.matrix(key) }; });
+	};
+
 	// Replace the legends with those that VIA uses
 	$via.replaceLegends = function(keys) {
 		keys.filter(function(key) { return isExported(key) && !key.decal; }).forEach(function(key) {

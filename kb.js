@@ -629,6 +629,7 @@
 					$scope.multi = $scope.selectedKeys.length ? angular.copy($scope.selectedKeys.last()) : {};
 				}
 			}
+			$scope.via.unlabeled = $scope.selTab === 7 ? $via.unlabeled($scope.displayKeys()) : [];
 		});
 		// After picking a layout option, QMK should get its keys, even if they'd been excluded
 		// before.  They can still be excluded again afterwards.
