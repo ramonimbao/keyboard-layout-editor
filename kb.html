@@ -1029,7 +1029,7 @@ Nav Bar / Header
           <button type="button" class="btn btn-default" id="via-preview" ng-class="{active:via.preview}" ng-click="via.preview=true">Simulate VIA</button>
           <button type="button" class="btn btn-default" id="via-all" ng-class="{active:!via.preview}" ng-click="via.preview=false">Show all keys</button>
         </div>
-        <p ng-hide="via.groups.length">There are no layout options yet. Add them below, or give keys a bottom-right legend of <code>option,choice</code>, e.g. <code>0,0</code> for the default keys and <code>0,1</code> for their alternates.</p>
+        <p ng-hide="via.groups.length">There are no layout options yet. Add the alternate keys anywhere on the board with <b>Add Key</b>. Then select the default keys and set their layout option below, and give the alternates the same option with another choice.</p>
         <table class="table table-condensed" ng-show="via.groups.length">
           <thead><tr><th>#</th><th>Setting</th><th>Name</th><th>Choices (optional)</th><th></th></tr></thead>
           <tbody>
@@ -1046,21 +1046,13 @@ Nav Bar / Header
           </tbody>
         </table>
 
-        <div id="via-suggestions" ng-show="via.suggestions.length">
-          <h5>Common alternates for this board:</h5>
-          <div class="btn-group btn-group-xs" style="margin-bottom:4px;">
-            <button type="button" class="btn btn-default" ng-repeat="s in via.suggestions" ng-click="addSuggestions([s])"><i class="fa fa-plus"></i> {{s.choices ? 'ISO ' : ''}}{{s.name}}</button>
-          </div>
-          <button type="button" class="btn btn-success btn-xs" id="via-add-all" style="margin-bottom:4px;" ng-click="addSuggestions(via.suggestions)" ng-show="via.suggestions.length>1">Add all</button>
-        </div>
-
         <h5>Matrix positions:</h5>
         <button type="button" class="btn btn-success btn-xs" id="via-number" ng-click="assignMatrixAll()">Number all keys</button>
         <button type="button" class="btn btn-default btn-xs" id="via-legends" ng-click="replaceLegends()">Replace legends with VIA labels</button>
         <p class="help-block">Keys are numbered by their physical row, and alternates get the position of the switch they are on. Correct any that are wired differently below. The legends don't need replacing for the definition to work.</p>
 
         <h5>Key properties ({{selectedKeys.length}} selected):</h5>
-        <p ng-hide="selectedKeys.length">Select one or more keys to edit their properties, or to make alternates for them.</p>
+        <p ng-hide="selectedKeys.length">Select one or more keys to edit their properties.</p>
         <div class="form-horizontal">
           <div class="form-group form-group-sm">
             <label class="control-label col-md-4 col-lg-4 text-nowrap" for="via-matrix-row">Matrix Row:</label>
@@ -1086,18 +1078,7 @@ Nav Bar / Header
               <select class="form-control" id="via-key-choice" ng-model="qmk.key.choice" ng-options="c.value as c.name for c in choiceList()" ng-change="updateOption('choice')" ng-disabled="!choiceList().length"></select>
             </div>
           </div>
-          <div class="form-group form-group-sm">
-            <label class="control-label col-md-4 col-lg-4 text-nowrap" for="via-widths">Alternates:</label>
-            <div class="col-md-8 col-lg-8">
-              <div class="form-inline">
-                <button type="button" class="btn btn-default btn-sm" id="via-split" ng-click="splitKeys()" ng-disabled="!selectedKeys.length">Split into</button>
-                <input type="text" class="form-control input-sm" style="width:110px;" id="via-widths" placeholder="{{selectedKeys.length==1 && multi.width>1 ? (multi.width-1)+', 1' : 'e.g. 1.25, 1'}}" ng-model="via.widths">
-              </div>
-              <button type="button" class="btn btn-default btn-sm" style="margin-top:4px;" id="via-copy" ng-click="copyAsAlternate()" ng-disabled="!selectedKeys.length">Copy to rearrange</button>
-            </div>
-          </div>
         </div>
-        <div class="alert alert-danger" id="via-error" ng-show="via.error">{{via.error}}</div>
 
         <h5>Keyboard:</h5>
         <div class="form-inline form-group-sm">

@@ -126,8 +126,6 @@ var $via = (typeof(exports) !== 'undefined') ? exports : {};
 	// Tools to set up the layout options
 	//
 
-	function near(a, b) { return Math.abs(a - b) < 0.01; }
-
 	// Mark the keys as belonging to a choice; or to no layout option, if group is null
 	$via.setOption = function(keys, group, choice) {
 		keys.forEach(function(key) { key.labels[8] = group === null ? '' : group + ',' + choice; });
@@ -165,144 +163,9 @@ var $via = (typeof(exports) !== 'undefined') ? exports : {};
 		}
 	};
 
-	// A new key that looks like another; it doesn't have its matrix position or LED
-	function clone(key, props) {
-		var result = $serial.defaultKeyProps();
-		['x','y','x2','y2','width','height','width2','height2','rotation_angle','rotation_x','rotation_y',
-			'color','profile','nub','ghost','stepped','decal','sm','sb','st'].forEach(function(prop) { result[prop] = key[prop]; });
-		['labels','textColor','textSize'].forEach(function(prop) { result[prop] = (key[prop] || []).slice(); });
-		result.default = { textColor:key.default.textColor, textSize:key.default.textSize };
-		for(var prop in props) { result[prop] = props[prop]; }
-		return result;
-	}
-	function resized(key, x, y, width) {
-		return clone(key, { x:x, y:y, width:width, width2:width, height:key.height, height2:key.height, x2:0, y2:0, stepped:false });
-	}
-
-	// Replacements for a key: a row of narrower ones.  By default, 1u is split off on the right.
-	$via.split = function(key, widths) {
-		widths = widths && widths.length ? widths : [key.width-1, 1];
-		if(widths.some(function(w) { return !(w >= 0.5); })) { throw 'That key is too narrow to split; enter the widths you want.'; }
-		var x = key.x;
-		return widths.map(function(width, i) {
-			var piece = resized(key, Math.round10(x, -4), key.y, width);
-			if(i > 0) { piece.labels = []; }
-			x += width;
-			return piece;
-		});
-	};
-
-	// Exact copies of the keys, to be rearranged by hand
-	$via.duplicate = function(keys) { return keys.map(function(key) { return clone(key); }); };
-
-	// For a 2.25u Enter & the 1.5u key above it
-	function isoEnter(upper, enter) {
-		return [
-			clone(enter, { x:enter.x+1, y:upper.y, width:1.25, height:2, width2:1.5, height2:1, x2:-0.25, y2:0 }),
-			resized(upper, enter.x, enter.y, 1)
-		];
-	}
-
-	// For a function row with F13: 1 + 4 + 4 + 4 keys, without F13
-	var FUNCTION_ROW = [0, 2,3,4,5, 6.5,7.5,8.5,9.5, 11,12,13,14];
-	function functionRow(row) {
-		return FUNCTION_ROW.map(function(x, i) { return clone(row[i], { x:row[0].x+x }); });
-	}
-
-	// Common alternates that would fit this board.  They're found by the shape of an ANSI main
-	// block, so it doesn't matter what the legends are.
-	// Returns { name, choices, base:[key], create:function() } for each.
-	$via.suggest = function(keys) {
-		var result = [];
-		keys = keys.filter(function(key) {
-			return !key.ghost && !key.decal && !key.rotation_angle && !$via.option(key) && near(key.height, 1) && near(key.width2, key.width);
-		});
-		function find(width, y, prop, x) {
-			return keys.filter(function(key) {
-				return near(key.width, width) && near(key.y, y) && near(prop === 'right' ? key.x+key.width : key.x, x);
-			})[0];
-		}
-		// The keys of a choice might already be in use, so find the block from any that aren't
-		var blocks = [];
-		keys.forEach(function(key) {
-			var right = key.x + key.width;
-			var top = near(key.width, 2.25) ? (find(1.5, key.y-1, 'right', right) ? key.y-2 : null) :
-				near(key.width, 2) ? key.y : near(key.width, 2.75) ? key.y-3 : null;
-			if(top === null || right < 14.99) { return; }
-			if(!blocks.some(function(b) { return near(b.right, right) && near(b.top, top); })) { blocks.push({ right:right, top:top }); }
-		});
-		// A lone 2u or 2.75u key isn't enough to go by; there has to be a row of 1u keys next to it
-		blocks = blocks.filter(function(b) {
-			return [0,1,2,3,4].every(function(i) {
-				return keys.some(function(key) { return near(key.width, 1) && near(key.y, b.top) && near(key.x, b.right-15+i); });
-			});
-		});
-		blocks.forEach(function(b) {
-			function add(name, choices, base, create) {
-				if(base.every(function(key) { return key; })) { result.push({ name:name, choices:choices, base:base, create:create }); }
-			}
-			var left = b.right - 15;
-			var row = keys.filter(function(key) {
-				return near(key.width, 1) && key.y < b.top-0.9 && key.y > b.top-2.1 && key.x > left-0.01 && key.x+1 < b.right+0.01;
-			}).sort(function(x,y) { return x.x - y.x; });
-			if(row.length === 14 && near(row[0].x, left) && near(row[13].x+1, b.right) && row.every(function(key) { return near(key.y, row[0].y); })) {
-				add('Standard Function Row', '', row, function() { return functionRow(row); });
-			}
-			var backspace = find(2, b.top, 'right', b.right);
-			add('Split Backspace', '', [backspace], function() { return $via.split(backspace); });
-			var upper = find(1.5, b.top+1, 'right', b.right), enter = find(2.25, b.top+2, 'right', b.right);
-			add('Enter', 'ANSI, ISO', [upper, enter], function() { return isoEnter(upper, enter); });
-			var lshift = find(2.25, b.top+3, 'left', left), rshift = find(2.75, b.top+3, 'right', b.right);
-			add('Split Left Shift', '', [lshift], function() { return $via.split(lshift); });
-			add('Split Right Shift', '', [rshift], function() { return $via.split(rshift); });
-		});
-		return result;
-	};
-
 	function overlap(a, b) {
 		return Math.max(0, Math.min(a.x2,b.x2) - Math.max(a.x,b.x)) * Math.max(0, Math.min(a.y2,b.y2) - Math.max(a.y,b.y));
 	}
-
-	// Add new keys as another choice for the 'base' keys, which become choice 0 of a new layout
-	// option if they aren't in one yet.  The new keys are put in free space below the board.
-	// Returns the new [group,choice].
-	$via.addAlternate = function(keys, base, added) {
-		var option = $via.option(base[0]);
-		if(base.some(function(key) { return String($via.option(key)) !== String(option); })) {
-			throw 'The selected keys belong to different layout options.';
-		}
-		var group = option ? option[0] : $via.nextGroup(keys);
-		if(option) {
-			// The rest of the choice has to be there as well
-			added = added.concat($via.duplicate(keys.filter(function(key) {
-				return base.indexOf(key) < 0 && String($via.option(key)) === String(option);
-			})));
-		} else {
-			$via.setOption(base, group, 0);
-		}
-		var choice = $via.nextChoice(keys, group);
-		$via.setOption(added, group, choice);
-
-		var boxes = keys.map(bounds), boxesAdded = added.map(bounds);
-		var bottom = Math.max.apply(null, keys.filter(function(key) {
-			var o = $via.option(key);
-			return !o || o[1] === 0;
-		}).map(function(key) { return bounds(key).y2; }));
-		var dy = bottom + 0.25 - Math.min.apply(null, boxesAdded.map(function(b) { return b.y; }));
-		function blocked() {
-			return boxesAdded.some(function(a) {
-				var box = { x:a.x, x2:a.x2, y:a.y+dy, y2:a.y2+dy };
-				return boxes.some(function(b) { return overlap(box, b) > 0.0001; });
-			});
-		}
-		while(blocked()) { dy += 0.25; }
-		added.forEach(function(key) {
-			key.y = Math.round10(key.y + dy, -4);
-			keys.push(key);
-		});
-		assignAlternates(keys, group, choice);
-		return [group, choice];
-	};
 
 	// Find an unused matrix position for an extra switch, without making the matrix any larger
 	// if possible: in the same row, or else in the same column.
@@ -324,15 +187,12 @@ var $via = (typeof(exports) !== 'undefined') ? exports : {};
 	}
 
 	// Give alternate keys the matrix position of the switch they'd be on: that of the default key
-	// they overlap the most, or a new one if there's none left.  Does all the alternates, or
-	// just those of the given group & choice.
-	function assignAlternates(keys, onlyGroup, onlyChoice) {
-		function included(option) {
-			return option && option[1] !== 0 && (onlyGroup === undefined || (option[0] === onlyGroup && option[1] === onlyChoice));
-		}
+	// they overlap the most, or a new one if there's none left.
+	function assignAlternates(keys) {
 		var used = {};
 		keys.forEach(function(key) {
-			if(!key.decal && !included($via.option(key)) && $qmk.matrix(key)) { used[$qmk.matrix(key)] = true; }
+			var option = $via.option(key);
+			if(!key.decal && !(option && option[1]) && $qmk.matrix(key)) { used[$qmk.matrix(key)] = true; }
 		});
 		$via.groups(keys).forEach(function(group) {
 			if(!group.keys[0]) { return; }
@@ -344,11 +204,8 @@ var $via = (typeof(exports) !== 'undefined') ? exports : {};
 				}).forEach(function(key) {
 					var box = bounds(key), dx = from.x-to.x, dy = from.y-to.y;
 					box = { x:box.x-dx, x2:box.x2-dx, y:box.y-dy, y2:box.y2-dy };
-					if(!included([group.index, choice])) {
-						var matrix = $qmk.matrix(key);
-						if(choice === 0 || (matrix && !switches.some(function(s) { return String(s.matrix) === String(matrix); }))) {
-							switches.push({ box:box, matrix:matrix });
-						}
+					if(choice === 0) {
+						switches.push({ box:box, matrix:$qmk.matrix(key) });
 						return;
 					}
 					function best(list) {
