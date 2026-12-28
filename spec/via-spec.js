@@ -105,45 +105,16 @@ describe('VIA definitions', function() {
 });
 
 describe('VIA layout tools', function() {
-  // The default layout of the same board, with ordinary legends
-  var rows = [
-    ["Esc",{x:0.25},"F1","F2","F3","F4",{x:0.25},"F5","F6","F7","F8",{x:0.25},"F9","F10","F11","F12",{x:0.25},"F13",{x:0.25},"PrtSc","Scroll Lock","Pause\nBreak"],
-    [{y:0.25},"~\n`","!\n1","@\n2","#\n3","$\n4","%\n5","^\n6","&\n7","*\n8","(\n9",")\n0","_\n-","+\n=",{w:2},"Backspace",{x:0.25},"Insert","Home","PgUp"],
-    [{w:1.5},"Tab","Q","W","E","R","T","Y","U","I","O","P","{\n[","}\n]",{w:1.5},"|\n\\",{x:0.25},"Delete","End","PgDn"],
-    [{w:1.75},"Caps Lock","A","S","D","F","G","H","J","K","L",":\n;","\"\n'",{w:2.25},"Enter"],
-    [{w:2.25},"Shift","Z","X","C","V","B","N","M","<\n,",">\n.","?\n/",{w:2.75},"Shift",{x:1.25},"\u2191"],
-    [{w:1.5},"Ctrl","Win",{w:1.5},"Alt",{a:7,w:7},"",{a:4,w:1.5},"Alt","Win",{w:1.5},"Ctrl",{x:0.25},"\u2190","\u2193","\u2192"]
-  ];
   var ids = { name:'Board', vendorId:'0x1234', productId:'0x0001' };
   var keys;
-  beforeEach(function() { keys = $serial.deserialize(rows).keys; });
-  function addAll() { $via.suggest(keys).forEach(function(s) { $via.addAlternate(keys, s.base, s.create()); }); }
-  function shape(keys, chosen) {
-    return $via.simulate(keys, chosen).map(function(k) { return [k.x, k.y, k.key.width, k.key.height, k.key.width2, k.key.x2].join(); }).sort();
-  }
-  function find(label) { return keys.filter(function(key) { return key.labels[0] === label; })[0]; }
-
-  it('should recreate the hand-made alternates from the suggestions', function() {
-    expect($via.suggest(keys).map(function(s) { return s.name; })).toEqual(
-      ['Standard Function Row', 'Split Backspace', 'Enter', 'Split Left Shift', 'Split Right Shift']);
-    addAll();
-    expect($via.suggest(keys)).toEqual([]);
-    var real = $serial.deserialize(require('./via-layout.json')).keys;
-    for(var i = 0; i < 32; ++i) {
-      var chosen = { 0:i&1, 1:i>>1&1, 2:i>>2&1, 3:i>>3&1, 4:i>>4&1 };
-      expect(shape(keys, chosen)).toEqual(shape(real, chosen));
-    }
+  // Ordinary legends, except for the layout options
+  beforeEach(function() {
+    keys = $serial.deserialize(require('./via-layout.json')).keys;
+    keys.forEach(function(key) { key.labels[0] = 'x'; });
   });
 
-  it('should number everything, whether before or after adding alternates', function() {
-    function positions() { return keys.map(function(k) { return $qmk.matrix(k).join(); }); }
-    addAll();
+  it('should number the default layout, and match up the alternates', function() {
     $via.assignMatrix(keys);
-    var after = positions();
-    keys = $serial.deserialize(rows).keys;
-    $via.assignMatrix(keys);
-    addAll();
-    expect(positions()).toEqual(after);
     var result = $via.generate(keys, ids);
     expect(result.problems).toEqual([]);
     expect(result.definition.matrix).toEqual({rows:6, cols:17}); // extra switches fit in it
@@ -156,40 +127,33 @@ describe('VIA layout tools', function() {
     expect(at(2)).toEqual(['2,13','3,12']);
   });
 
-  it('should not overlap anything', function() {
-    addAll();
-    var bases = keys.slice();
-    for(var i = 0; i < bases.length; ++i) {
-      for(var j = 0; j < i; ++j) {
-        var a = bases[i], b = bases[j];
-        if(a.x2 || b.x2) { continue; }
-        expect(a.x < b.x+b.width-0.01 && b.x < a.x+a.width-0.01 && a.y < b.y+b.height-0.01 && b.y < a.y+a.height-0.01).toBe(false);
-      }
-    }
-  });
-
-  it('should add more choices to an option, reusing its extra switches', function() {
+  it('should reuse the extra switches of an option for its other choices', function() {
+    keys = $serial.deserialize([
+      ["a",{w:7},"\n\n\n0,0","b"],
+      [{y:1,x:1,w:3},"\n\n\n0,1","\n\n\n0,1",{w:3},"\n\n\n0,1"],
+      [{y:1,x:1,w:2.25},"\n\n\n0,2",{w:1.25},"\n\n\n0,2",{w:3.5},"\n\n\n0,2"]
+    ]).keys;
     $via.assignMatrix(keys);
-    var space = keys.filter(function(key) { return key.width === 7; })[0];
-    expect($via.addAlternate(keys, [space], $via.split(space, [3,1,3]))).toEqual([0,1]);
-    expect($via.addAlternate(keys, [space], $via.split(space, [2.25,1.25,3.5]))).toEqual([0,2]);
+    function at(choice) {
+      return keys.filter(function(k) { return ($via.option(k)||[])[1] === choice; }).map(function(k) { return k.matrix.join(); }).sort();
+    }
+    expect(at(1).length).toBe(3);
+    expect(at(1)).toEqual(at(2));
     expect($via.generate(keys, ids).problems).toEqual([]);
-    var positions = [1,2].map(function(c) {
-      return $via.simulate(keys, {0:c}).filter(function(k) { return $via.option(k.key); }).map(function(k) { return $qmk.matrix(k.key).join(); }).sort();
-    });
-    expect(positions[0]).toEqual(positions[1]);
-    expect(function() { $via.split(find('Q')); }).toThrow();
-    expect(function() { $via.addAlternate(keys, [space, find('Q')], []); }).toThrow();
   });
 
-  it('should copy the whole choice if just part of it is replaced', function() {
-    $via.setOption([find('Backspace'), find('+')], 0, 0);
-    $via.addAlternate(keys, [find('Backspace')], $via.split(find('Backspace')));
-    expect($via.simulate(keys, {0:1}).length).toBe(88);
+  it('should set options', function() {
+    keys = $serial.deserialize([["a","b","c"]]).keys;
+    expect($via.nextGroup(keys)).toBe(0);
+    $via.setOption([keys[0]], 0, 0);
+    expect([$via.nextGroup(keys), $via.nextChoice(keys, 0)]).toEqual([1,1]);
+    $via.setOption([keys[1]], 0, 1);
+    expect($via.nextChoice(keys, 0)).toBe(2);
+    $via.setOption(keys, null);
+    expect(keys.some($via.option)).toBe(false);
   });
 
   it('should remove options, and close the gap', function() {
-    addAll();
     $via.removeGroup(keys, 1);
     expect($via.compact(keys)).toEqual({0:0, 2:1, 3:2, 4:3});
     expect($via.groups(keys).map(function(g) { return g.index; })).toEqual([0,1,2,3]);
@@ -204,7 +168,6 @@ describe('VIA layout tools', function() {
   });
 
   it('should replace the legends', function() {
-    addAll();
     $via.assignMatrix(keys);
     var before = $via.generate(keys, ids).definition;
     $via.replaceLegends(keys);

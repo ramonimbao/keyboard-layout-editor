@@ -610,7 +610,6 @@
 				$scope.via.definition = result.definition;
 				$scope.via.problems = result.problems;
 				$scope.via.output = $via.toJson(result.definition);
-				$scope.via.suggestions = $via.suggest($scope.keys());
 				$scope.via.groupList = [{ value:'', name:'None (always shown)' }].concat($scope.via.groups.map(function(group) {
 					return { value:group.index, name:group.index + ': ' + group.name };
 				}), { value:'new', name:'New layout option' });
@@ -648,14 +647,10 @@
 		// Make changes to the layout options.  Gives fn the VIA settings, to be modified; it can
 		// return the [group,choice] that should be shown afterwards.
 		function changeOptions(fn) {
-			$scope.via.error = '';
 			canCoalesce = false;
-			var error = null;
 			transaction("via-options", function() {
 				var via = angular.extend({ labels:{}, choices:{} }, angular.copy($scope.keyboard.meta.via));
-				var show;
-				try { show = fn(via); } catch(e) { error = e; return; }
-				var map = $via.compact($scope.keys());
+				var show = fn(via), map = $via.compact($scope.keys());
 				function renumber(obj) {
 					var result = {};
 					for(var index in map) { if(obj[index] !== undefined) { result[map[index]] = obj[index]; } }
@@ -670,55 +665,7 @@
 			});
 			canCoalesce = false;
 			$scope.meta = angular.copy($scope.keyboard.meta);
-			if(error !== null) {
-				if(typeof(error) !== 'string') { throw error; }
-				// Nothing was changed, so there's nothing to undo either
-				$scope.dirty = undoStack.pop().dirty;
-				$scope.via.error = error;
-			}
 		}
-		$scope.addSuggestions = function(suggestions) {
-			changeOptions(function(via) {
-				var show;
-				suggestions.forEach(function(s) {
-					show = $via.addAlternate($scope.keys(), s.base, s.create());
-					via.labels[show[0]] = s.name;
-					via.choices[show[0]] = s.choices;
-				});
-				return suggestions.length === 1 ? show : null;
-			});
-			$scope.unselectAll();
-		};
-		// Give each of the selected keys an alternate that's split up
-		$scope.splitKeys = function() {
-			var text = ($scope.via.widths || '').trim();
-			changeOptions(function(via) {
-				var widths = text ? text.split(/[\s,;+]+/).map(Number) : null, show;
-				var keys = $scope.selectedKeys.filter(function(key) { return !key.decal; });
-				var pieces = keys.map(function(key) { return $via.split(key, widths); }); // check them all first
-				keys.forEach(function(key, i) {
-					var added = !$via.option(key);
-					show = $via.addAlternate($scope.keys(), [key], pieces[i]);
-					var name = (key.labels.filter(function(label) { return label; })[0] || '');
-					if(added && /^[A-Za-z][\w ]+$/.test(name)) { via.labels[show[0]] = 'Split ' + name; }
-				});
-				return keys.length === 1 ? show : null;
-			});
-		};
-		// Copy the selected keys as a new choice, to be rearranged by hand
-		$scope.copyAsAlternate = function() {
-			var added = [];
-			changeOptions(function() {
-				added = $via.duplicate($scope.selectedKeys);
-				return $via.addAlternate($scope.keys(), $scope.selectedKeys, added);
-			});
-			if(!$scope.via.error) {
-				// The simulation would hide the effect of moving the whole choice
-				$scope.via.preview = false;
-				$scope.selectedKeys = added;
-				$scope.multi = angular.copy(added.last());
-			}
-		};
 		$scope.removeOption = function(index) {
 			changeOptions(function(via) {
 				$via.removeGroup($scope.keys(), index);
