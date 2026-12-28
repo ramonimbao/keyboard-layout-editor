@@ -153,12 +153,13 @@ describe('VIA layout tools', function() {
     expect(keys.some($via.option)).toBe(false);
   });
 
-  it('should remove options, and close the gap', function() {
+  it('should remove options but not their keys, and close the gap', function() {
+    var count = keys.length;
     $via.removeGroup(keys, 1);
     expect($via.compact(keys)).toEqual({0:0, 2:1, 3:2, 4:3});
     expect($via.groups(keys).map(function(g) { return g.index; })).toEqual([0,1,2,3]);
     [3,2,1,0].forEach(function(g) { $via.removeGroup(keys, g); });
-    expect(keys.length).toBe(87);
+    expect(keys.length).toBe(count);
     expect(keys.some($via.option)).toBe(false);
   });
 

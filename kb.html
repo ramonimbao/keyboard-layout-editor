@@ -1041,7 +1041,7 @@ Nav Bar / Header
               </td>
               <td><input type="text" class="form-control" id="via-label-{{group.index}}" placeholder="Layout option {{group.index}}" ng-model="meta.via.labels[group.index]" ng-change="updateVia()"></td>
               <td><input type="text" class="form-control" id="via-choices-{{group.index}}" placeholder="e.g. ANSI, ISO" ng-model="meta.via.choices[group.index]" ng-change="updateVia()"></td>
-              <td><button type="button" class="btn btn-default btn-xs" id="via-remove-{{group.index}}" title="Remove this option and its alternate keys" ng-click="removeOption(group.index)"><i class="fa fa-trash-o"></i></button></td>
+              <td><button type="button" class="btn btn-default btn-xs" id="via-remove-{{group.index}}" title="Remove this layout option; its keys stay on the board" ng-click="removeOption(group.index)"><i class="fa fa-trash-o"></i></button></td>
             </tr>
           </tbody>
         </table>
