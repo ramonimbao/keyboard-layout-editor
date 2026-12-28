@@ -445,7 +445,7 @@
 		$scope.moveToId = null;
 		// QMK tabs: 6 == Layout, 8 == RGB Matrix
 		$scope.qmk = { name:'LAYOUT', key:{}, importText:'', importError:'', entries:[], output:'' };
-		$scope.rgb = { start:'TL', snake:false, maxX:224, maxY:64 };
+		$scope.rgb = { start:'TL', snake:false };
 		$scope.isQmkTab = function() { return $scope.selTab === 6 || $scope.selTab === 8; };
 		$scope.$watch(function() {
 			if(!$scope.isQmkTab()) { return null; }
