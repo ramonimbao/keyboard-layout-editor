@@ -247,6 +247,10 @@ Nav Bar / Header
         <div ng-repeat="e in qmk.entries track by $index" class="led-index" ng-class="{pinned:selTab==8 && e.led!==null}"
              ng-style="{left:e.center.x*54+'px', top:e.center.y*54+'px'}">{{selTab==8 ? $index : e.matrix ? e.matrix.join() : '?'}}</div>
       </div>
+      <div ng-if="selTab==7" class="led-indexes">
+        <div ng-repeat="e in via.unlabeled track by $index" class="led-index"
+             ng-style="{left:e.center.x*54+'px', top:e.center.y*54+'px'}">{{e.matrix ? e.matrix.join() : '?'}}</div>
+      </div>
     </div>
 
     <div style="line-height:1.2em; padding:3px 5px;" ng-hide="!keyboard.meta.name &amp;&amp; !keyboard.meta.author">

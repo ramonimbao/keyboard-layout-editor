@@ -198,6 +198,11 @@ describe('VIA layout tools', function() {
     expect(keys.some($via.option)).toBe(false);
   });
 
+  it('should tell which keys need their matrix position shown', function() {
+    keys = $serial.deserialize([["0,0","Q",{matrix:[0,2]},"W",{matrix:[4,3]},"0,3",{matrix:[0,4]},"0,4",{d:true},"x","\n\n\n\n\n\n\n\n\ne0"]]).keys;
+    expect($via.unlabeled(keys).map(function(e) { return e.matrix; })).toEqual([null,[0,2],[4,3]]);
+  });
+
   it('should replace the legends', function() {
     addAll();
     $via.assignMatrix(keys);
