@@ -96,11 +96,11 @@
 			if(event) { event.preventDefault(); event.stopPropagation(); }
 			$serial.sortKeys($scope.keys());
 			$scope.unselectAll();
-			$scope.keys().forEach(function(key) {
+			$scope.visibleKeys().forEach(function(key) {
 				$scope.selectedKeys.push(key);
 			});
-			if($scope.keys().length>0) {
-				$scope.multi = angular.copy($scope.keys().last());
+			if($scope.selectedKeys.length>0) {
+				$scope.multi = angular.copy($scope.selectedKeys.last());
 			}
 		};
 
@@ -450,32 +450,52 @@
 		$scope.$watch(function() {
 			if(!$scope.isQmkTab()) { return null; }
 			// Return a string, so the watch only fires when something really changed
-			var rgb = $scope.selTab === 8;
+			// Only the keys on display are exported, i.e. those of the chosen VIA layout
+			var rgb = $scope.selTab === 8, shown = $scope.displayKeys();
+			var entries = rgb ? $qmk.generate(shown, $scope.rgb) : $qmk.layout(shown);
 			return angular.toJson({ rgb:rgb, name:$scope.qmk.name,
-				entries: rgb ? $qmk.generate($scope.keys(), $scope.rgb) : $qmk.layout($scope.keys()) });
+				missing: $scope.viaKeys ? $qmk.missing($scope.keys(), entries, rgb ? 'noled' : 'nolayout') : [],
+				entries: entries });
 		}, function(json) {
 			if(json === null) { return; }
 			var data = angular.fromJson(json), entries = data.entries;
 			$scope.qmk.entries = entries;
 			$scope.qmk.output = data.rgb ? $qmk.rgbJson(entries) : $qmk.layoutJson(entries, data.name);
+			$scope.qmk.missing = data.missing.join(' / ');
 			$scope.qmk.unmapped = entries.filter(function(e) { return !e.matrix; }).length;
 			$scope.qmk.duplicates = $qmk.duplicates(entries).join(' / ');
 			$scope.qmk.misplaced = data.rgb ? entries.filter(function(e,i) { return e.led !== null && e.led !== i; })
 				.map(function(e) { return e.led; }).join(', ') : '';
 		});
 
+		// The given keys as they're shown; matrix columns are assigned from left to right, so
+		// that has to use their positions in the chosen layout.
+		function shownKeys(keys) {
+			return $scope.viaKeys ? $scope.viaKeys.filter(function(key) { return keys.indexOf(key.source) >= 0; }) : keys;
+		}
+		function assignMatrix(keys, fn) {
+			canCoalesce = canCoalesce && keys === $scope.selectedKeys;
+			transaction("matrix", function() {
+				var shown = shownKeys(keys);
+				fn(shown);
+				shown.forEach(function(key) { if(key.source && key.matrix) { key.source.matrix = key.matrix; } });
+			});
+		}
+
 		// The QMK properties of the selected keys
 		$scope.$watch(function() {
 			if(!$scope.isQmkTab()) { return null; }
-			return angular.toJson($scope.selectedKeys.map(function(key) {
-				return [$scope.keys().indexOf(key), key.matrix, $qmk.matrix(key), key.led, key.nolayout, key.noled];
+			var shown = shownKeys($scope.selectedKeys);
+			return angular.toJson($scope.selectedKeys.map(function(key,i) {
+				return [$scope.keys().indexOf(key), shown[i] && shown[i].x, shown[i] && shown[i].matrix, key.matrix, $qmk.matrix(key), key.led, key.nolayout, key.noled];
 			}));
 		}, function(json) {
 			if(json === null) { return; }
-			var keys = $scope.selectedKeys, props = $scope.qmk.key = { row:null, col:null, led:null };
+			var keys = shownKeys($scope.selectedKeys), props = $scope.qmk.key = { row:null, col:null, led:null };
 			props.nolayout = keys.length > 0 && keys.every(function(key) { return key.nolayout; });
 			props.noled = keys.length > 0 && keys.every(function(key) { return key.noled; });
-			if(keys.length && typeof(keys[0].led) === 'number') { props.led = keys[0].led; }
+			var firstKey = $scope.selectedKeys[0]; // the LEDs are in selection order
+			if(firstKey && typeof(firstKey.led) === 'number') { props.led = firstKey.led; }
 
 			// The row is shown if it's the same for all the keys; the column is the leftmost key's.
 			// A position that comes from the legend is only shown as a hint.
@@ -501,7 +521,7 @@
 				var row = isIndex(props.row) ? props.row : null, col = isIndex(props.col) ? props.col : null;
 				// Changing the row mustn't renumber the columns
 				if(prop === 'row' && keys.some($qmk.matrix)) { col = null; }
-				transaction("matrix", function() { $qmk.assignRow(keys, row, col); });
+				assignMatrix(keys, function(shown) { $qmk.assignRow(shown, row, col); });
 			}
 		};
 		$scope.updateLed = function() {
@@ -520,8 +540,7 @@
 			});
 		};
 		$scope.assignMatrixAll = function() {
-			canCoalesce = false;
-			transaction("matrix", function() { $qmk.assignAll($scope.keys()); });
+			assignMatrix($scope.keys(), $qmk.assignAll);
 		};
 		$scope.importQmk = function() {
 			$scope.qmk.importError = '';
@@ -542,46 +561,52 @@
 			$('#qmk-output').focus().select();
 			document.execCommand('copy');
 		};
-		// The keys that aren't shown by default in VIA, i.e. all but choice 0 of each layout option
-		$scope.alternateKeys = function() {
-			return $scope.keys().filter(function(key) {
-				var option = $via.option(key);
-				return !key.decal && option && option[1] !== 0;
-			});
-		};
-		$scope.selectAlternates = function() {
-			$scope.selectedKeys = $scope.alternateKeys();
-			$scope.multi = angular.copy($scope.selectedKeys.last());
-			canCoalesce = false;
-		};
-
 		// VIA tab; the settings themselves are part of the keyboard's metadata
 		$scope.via = { preview:true, chosen:{}, groups:[], problems:[], output:'' };
-		$scope.viaKeys = null; // the simulated layout, if it's being shown instead of the real keys
+		// If only the chosen layout is being shown, these are copies of its keys, moved to where
+		// they'd be on the board; 'source' is the real key.
+		$scope.viaKeys = null;
 		$scope.displayKeys = function() { return $scope.viaKeys || $scope.keys(); };
+		// The real keys that are on display; the others can't be selected
+		$scope.visibleKeys = function() {
+			if(!$scope.viaKeys) { return $scope.keys(); }
+			var sources = $scope.viaKeys.map(function(key) { return key.source; });
+			return $scope.keys().filter(function(key) { return sources.indexOf(key) >= 0; });
+		};
+		var lastKeys = null, keysVersion = 0;
 		$scope.$watch(function() {
-			if($scope.selTab !== 7) { return null; }
-			return angular.toJson([$scope.serializedObjects, $scope.via.preview, $scope.via.chosen]);
+			if($scope.selTab !== 7 && !$scope.isQmkTab()) { return null; }
+			// The copies also need updating if the keys were replaced by identical ones, e.g. by undo
+			if($scope.keys() !== lastKeys) { lastKeys = $scope.keys(); ++keysVersion; }
+			return angular.toJson([keysVersion, $scope.serializedObjects, $scope.via.preview, $scope.via.chosen, $scope.selTab === 7]);
 		}, function(json) {
 			$scope.viaKeys = null;
 			if(json === null) { return; }
 			var settings = angular.extend({ name:$scope.keyboard.meta.name }, $scope.keyboard.meta.via);
-			var result = $via.generate($scope.keys(), settings);
-			$scope.via.definition = result.definition;
-			$scope.via.problems = result.problems;
-			$scope.via.output = $via.toJson(result.definition);
 			$scope.via.groups = $via.groups($scope.keys(), settings);
 			$scope.via.groups.forEach(function(group) {
 				group.indexes = group.choices.map(function(name,i) { return i; });
 				if(!group.choices[$scope.via.chosen[group.index]]) { $scope.via.chosen[group.index] = 0; }
 			});
-			if($scope.via.preview) {
-				$scope.unselectAll(); // selected keys might not be visible
+			if($scope.selTab === 7) {
+				var result = $via.generate($scope.keys(), settings);
+				$scope.via.definition = result.definition;
+				$scope.via.problems = result.problems;
+				$scope.via.output = $via.toJson(result.definition);
+			}
+			// The QMK tabs have no need for this if there aren't any layout options
+			if($scope.via.preview && ($scope.selTab === 7 || $scope.via.groups.length)) {
 				$scope.viaKeys = $via.simulate($scope.keys(), $scope.via.chosen).map(function(k) {
-					var key = angular.extend({}, k.key, { x:k.x, y:k.y, rotation_x:k.rotation_x, rotation_y:k.rotation_y });
+					var key = angular.extend({}, k.key, { x:k.x, y:k.y, rotation_x:k.rotation_x, rotation_y:k.rotation_y, source:k.key });
 					renderKey(key);
 					return key;
 				});
+				// Don't leave anything selected that can't be seen
+				var visible = $scope.visibleKeys();
+				if($scope.selTab === 7 || $scope.selectedKeys.some(function(key) { return visible.indexOf(key) < 0; })) {
+					$scope.selectedKeys = $scope.selTab === 7 ? [] : $scope.selectedKeys.filter(function(key) { return visible.indexOf(key) >= 0; });
+					$scope.multi = $scope.selectedKeys.length ? angular.copy($scope.selectedKeys.last()) : {};
+				}
 			}
 		});
 		$scope.updateVia = function() {
@@ -625,10 +650,10 @@
 				// selected item to the new one.
 				if(event.shiftKey && $scope.selectedKeys.length > 0) {
 					// Get the indicies of all the selected keys
-					var currentSel = $scope.selectedKeys.map(function(key) { return $scope.keys().indexOf(key); });
+					var currentSel = $scope.selectedKeys.map(function(key) { return $scope.visibleKeys().indexOf(key); });
 					currentSel.sort(function(a,b) { return parseInt(a) - parseInt(b); });
-					var cursor = $scope.keys().indexOf(key);
-					var anchor = $scope.keys().indexOf($scope.selectedKeys.last());
+					var cursor = $scope.visibleKeys().indexOf(key);
+					var anchor = $scope.visibleKeys().indexOf($scope.selectedKeys.last());
 					$scope.selectedKeys.pop();
 				}
 
@@ -641,11 +666,11 @@
 				if(anchor !== undefined && cursor !== undefined) {
 					if(anchor > cursor) {
 						for(var i = anchor; i >= cursor; --i) {
-							selectKey($scope.keys()[i],{ctrlKey:true});
+							selectKey($scope.visibleKeys()[i],{ctrlKey:true});
 						}
 					} else {
 						for(var i = anchor; i <= cursor; ++i) {
-							selectKey($scope.keys()[i],{ctrlKey:true});
+							selectKey($scope.visibleKeys()[i],{ctrlKey:true});
 						}
 					}
 					return;
@@ -1492,7 +1517,7 @@
 		// selection action.
 		var doingMarqueeSelect = false;
 		$scope.selectClick = function(event) {
-			if($scope.viaKeys) { event.preventDefault(); return; } // only a simulation; can't be edited
+			if($scope.viaKeys && $scope.selTab === 7) { event.preventDefault(); return; } // only a simulation; can't be edited
 			var kbElem = $("#keyboard");
 			$scope.selRect = { display:"none", x:event.pageX, y:event.pageY, l:event.pageX, t:event.pageY, w:0, h:0 };
 			$scope.selRect.kb = { 	left: kbElem.position().left + parseInt(kbElem.css('margin-left'),10),
@@ -1565,14 +1590,14 @@
 					$scope.selRect.t -= offsety;
 
 					// Iterate over all the keys
-					$scope.keys().forEach(function(key) {
+					$scope.displayKeys().forEach(function(key) {
 						// Check to see if the key is *entirely within* the marquee rectangle
 						if( key.bbox.x >= $scope.selRect.l && key.bbox.x+key.bbox.w <= $scope.selRect.l+$scope.selRect.w &&
 							key.bbox.y >= $scope.selRect.t && key.bbox.y+key.bbox.h <= $scope.selRect.t+$scope.selRect.h )
 						{
 							// Key is inside the rectangle; select it (if not already selected).
-							if($scope.selectedKeys.indexOf(key) < 0) {
-								selectKey(key, {ctrlKey:true});
+							if($scope.selectedKeys.indexOf(key.source || key) < 0) {
+								selectKey(key.source || key, {ctrlKey:true});
 							}
 						}
 					});
@@ -1584,7 +1609,7 @@
 
 					// The marquee wasn't displayed, so we're doing a single-key selection;
 					// iterate over all the keys.
-					$scope.keys().forEach(function(key) {
+					$scope.displayKeys().forEach(function(key) {
 						// Rotate the mouse coordinates into transformed key-space, if necessary
 						var pt = { x:event.pageX-offsetx, y:event.pageY-offsety };
 						if(key.rotation_angle) {
@@ -1597,7 +1622,7 @@
 							(key.rect2.x <= pt.x && key.rect2.x+key.rect2.w >= pt.x &&
 							 key.rect2.y <= pt.y && key.rect2.y+key.rect2.h >= pt.y) )
 						{
-							selectKey(key, {ctrlKey:event.ctrlKey, altKey:event.altKey, shiftKey:event.shiftKey});
+							selectKey(key.source || key, {ctrlKey:event.ctrlKey, altKey:event.altKey, shiftKey:event.shiftKey});
 						}
 					});
 				}
@@ -1619,28 +1644,28 @@
 
 		// Called on 'j' or 'k' keystrokes; navigates to the next or previous key
 		$scope.prevKey = function(event) {
-			if($scope.keys().length>0) {
+			if($scope.visibleKeys().length>0) {
 				$serial.sortKeys($scope.keys());
-				var ndx = ($scope.selectedKeys.length>0) ? Math.max(0,$scope.keys().indexOf($scope.selectedKeys.last())-1) : 0;
-				var selndx = $scope.selectedKeys.indexOf($scope.keys()[ndx]);
-				if(event.shiftKey && $scope.keys().length>1 && $scope.selectedKeys.length>0 && selndx>=0) {
+				var ndx = ($scope.selectedKeys.length>0) ? Math.max(0,$scope.visibleKeys().indexOf($scope.selectedKeys.last())-1) : 0;
+				var selndx = $scope.selectedKeys.indexOf($scope.visibleKeys()[ndx]);
+				if(event.shiftKey && $scope.visibleKeys().length>1 && $scope.selectedKeys.length>0 && selndx>=0) {
 					$scope.selectedKeys.pop(); //deselect the existing cursor
 					$scope.selectedKeys.splice(selndx,1); //make sure the new cursor is at the end of the selection list
 				}
-				selectKey($scope.keys()[ndx], {ctrlKey:event.shiftKey});
+				selectKey($scope.visibleKeys()[ndx], {ctrlKey:event.shiftKey});
 				canCoalesce = false;
 			}
 		};
 		$scope.nextKey = function(event) {
-			if($scope.keys().length>0) {
+			if($scope.visibleKeys().length>0) {
 				$serial.sortKeys($scope.keys());
-				var ndx = ($scope.selectedKeys.length>0) ? Math.min($scope.keys().length-1,$scope.keys().indexOf($scope.selectedKeys.last())+1) : $scope.keys().length-1;
-				var selndx = $scope.selectedKeys.indexOf($scope.keys()[ndx]);
-				if(event.shiftKey && $scope.keys().length>1 && $scope.selectedKeys.length>0 && selndx>=0) {
+				var ndx = ($scope.selectedKeys.length>0) ? Math.min($scope.visibleKeys().length-1,$scope.visibleKeys().indexOf($scope.selectedKeys.last())+1) : $scope.visibleKeys().length-1;
+				var selndx = $scope.selectedKeys.indexOf($scope.visibleKeys()[ndx]);
+				if(event.shiftKey && $scope.visibleKeys().length>1 && $scope.selectedKeys.length>0 && selndx>=0) {
 					$scope.selectedKeys.pop(); //deselect the existing cursor
 					$scope.selectedKeys.splice(selndx,1); //make sure the new cursor is at the end of the selection list
 				}
-				selectKey($scope.keys()[ndx], {ctrlKey:event.shiftKey});
+				selectKey($scope.visibleKeys()[ndx], {ctrlKey:event.shiftKey});
 				canCoalesce = false;
 			}
 		};

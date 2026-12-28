@@ -158,6 +158,19 @@ var $qmk = (typeof(exports) !== 'undefined') ? exports : {};
 		});
 	};
 
+	// Matrix positions, as "row,col" strings, that some of the keys have but none of the entries
+	// do.  Those of keys excluded on purpose, with the given property, don't count.
+	$qmk.missing = function(keys, entries, excluded) {
+		var seen = {}, result = [];
+		entries.forEach(function(e) { if(e.matrix) { seen[e.matrix] = true; } });
+		keys.forEach(function(key) { if(key[excluded] && $qmk.matrix(key)) { seen[$qmk.matrix(key)] = true; } });
+		keys.forEach(function(key) {
+			var matrix = isPhysical(key) && $qmk.matrix(key);
+			if(matrix && !seen[matrix]) { seen[matrix] = true; result.push(matrix.join()); }
+		});
+		return result;
+	};
+
 	$qmk.layoutJson = function(entries, name) {
 		var text = '';
 		entries.forEach(function(e,i) {
