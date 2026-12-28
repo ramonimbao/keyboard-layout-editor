@@ -62,7 +62,7 @@
 		}
 
 		// The selected tab; 0 == Properties, 1 == Kbd Properties, 3 == Custom Styles, 2 == Raw Data,
-		// 4 == Summary, 5 == Tools, 6 == QMK, 7 == VIA
+		// 4 == Summary, 5 == Tools, 6 == QMK Layout, 7 == VIA, 8 == QMK RGB Matrix
 		$scope.selTab = 0;
 
 		// An array used to keep track of the selected keys
@@ -443,13 +443,14 @@
 
 		$scope.moveFromId = null;
 		$scope.moveToId = null;
-		// QMK tab
-		$scope.qmk = { view:'layout', name:'LAYOUT', row:null, col:null, importText:'', importError:'', entries:[], output:'' };
+		// QMK tabs: 6 == Layout, 8 == RGB Matrix
+		$scope.qmk = { name:'LAYOUT', key:{}, importText:'', importError:'', entries:[], output:'' };
 		$scope.rgb = { start:'TL', snake:false, maxX:224, maxY:64 };
+		$scope.isQmkTab = function() { return $scope.selTab === 6 || $scope.selTab === 8; };
 		$scope.$watch(function() {
-			if($scope.selTab !== 6) { return null; }
+			if(!$scope.isQmkTab()) { return null; }
 			// Return a string, so the watch only fires when something really changed
-			var rgb = $scope.qmk.view === 'rgb';
+			var rgb = $scope.selTab === 8;
 			return angular.toJson({ rgb:rgb, name:$scope.qmk.name,
 				entries: rgb ? $qmk.generate($scope.keys(), $scope.rgb) : $qmk.layout($scope.keys()) });
 		}, function(json) {
@@ -459,21 +460,64 @@
 			$scope.qmk.output = data.rgb ? $qmk.rgbJson(entries) : $qmk.layoutJson(entries, data.name);
 			$scope.qmk.unmapped = entries.filter(function(e) { return !e.matrix; }).length;
 			$scope.qmk.duplicates = $qmk.duplicates(entries).join(' / ');
+			$scope.qmk.misplaced = data.rgb ? entries.filter(function(e,i) { return e.led !== null && e.led !== i; })
+				.map(function(e) { return e.led; }).join(', ') : '';
 		});
-		$scope.pinnedCount = function() { return $qmk.pinned($scope.keys()).length; };
-		$scope.pinLeds = function() {
-			transaction("pin-leds", function() { $qmk.pin($scope.keys(), $scope.selectedKeys); });
-			$scope.unselectAll();
+
+		// The QMK properties of the selected keys
+		$scope.$watch(function() {
+			if(!$scope.isQmkTab()) { return null; }
+			return angular.toJson($scope.selectedKeys.map(function(key) {
+				return [$scope.keys().indexOf(key), key.matrix, $qmk.matrix(key), key.led, key.nolayout, key.noled];
+			}));
+		}, function(json) {
+			if(json === null) { return; }
+			var keys = $scope.selectedKeys, props = $scope.qmk.key = { row:null, col:null, led:null };
+			props.nolayout = keys.length > 0 && keys.every(function(key) { return key.nolayout; });
+			props.noled = keys.length > 0 && keys.every(function(key) { return key.noled; });
+			if(keys.length && typeof(keys[0].led) === 'number') { props.led = keys[0].led; }
+
+			// The row is shown if it's the same for all the keys; the column is the leftmost key's.
+			// A position that comes from the legend is only shown as a hint.
+			var mapped = keys.filter($qmk.matrix).sort(function(a,b) { return $qmk.center(a).x - $qmk.center(b).x; });
+			if(mapped.length) {
+				var first = $qmk.matrix(mapped[0]);
+				var explicit = mapped.every(function(key) { return key.matrix; });
+				props.mixed = mapped.some(function(key) { return $qmk.matrix(key)[0] !== first[0]; });
+				props.rowHint = props.mixed ? 'mixed' : first[0];
+				props.colHint = first[1];
+				if(explicit) {
+					props.row = props.mixed ? null : first[0];
+					props.col = first[1];
+				}
+			}
+		});
+		function isIndex(value) { return typeof(value) === 'number' && value >= 0 && value % 1 === 0; }
+		$scope.updateMatrix = function(prop) {
+			var props = $scope.qmk.key, keys = $scope.selectedKeys;
+			if(props.row === null && props.col === null && !props.mixed) {
+				transaction("matrix", function() { keys.forEach(function(key) { delete key.matrix; }); });
+			} else if(isIndex(props[prop])) {
+				var row = isIndex(props.row) ? props.row : null, col = isIndex(props.col) ? props.col : null;
+				// Changing the row mustn't renumber the columns
+				if(prop === 'row' && keys.some($qmk.matrix)) { col = null; }
+				transaction("matrix", function() { $qmk.assignRow(keys, row, col); });
+			}
 		};
-		$scope.unpinLeds = function() {
-			transaction("unpin-leds", function() { $qmk.unpin($scope.keys()); });
+		$scope.updateLed = function() {
+			var led = $scope.qmk.key.led;
+			if(led === null || isIndex(led)) {
+				transaction("led", function() { $qmk.assignLeds($scope.selectedKeys, led); });
+			}
 		};
-		$scope.assignMatrixRow = function() {
+		$scope.updateExcluded = function(prop) {
 			canCoalesce = false;
-			transaction("matrix", function() {
-				$qmk.assignRow($scope.selectedKeys, $scope.qmk.row, $scope.qmk.col);
+			var exclude = $scope.qmk.key[prop];
+			transaction("exclude", function() {
+				$scope.selectedKeys.forEach(function(key) {
+					if(exclude) { key[prop] = true; } else { delete key[prop]; }
+				});
 			});
-			$scope.unselectAll();
 		};
 		$scope.assignMatrixAll = function() {
 			canCoalesce = false;
@@ -498,18 +542,17 @@
 			$('#qmk-output').focus().select();
 			document.execCommand('copy');
 		};
-		$scope.excludedCount = function() { return $qmk.excluded($scope.keys()).length; };
-		$scope.excludeKeys = function(keys, exclude) {
-			canCoalesce = false;
-			transaction("exclude", function() { $qmk.exclude(keys, exclude); });
-			$scope.unselectAll();
-		};
 		// The keys that aren't shown by default in VIA, i.e. all but choice 0 of each layout option
 		$scope.alternateKeys = function() {
 			return $scope.keys().filter(function(key) {
 				var option = $via.option(key);
-				return option && option[1] !== 0;
+				return !key.decal && option && option[1] !== 0;
 			});
+		};
+		$scope.selectAlternates = function() {
+			$scope.selectedKeys = $scope.alternateKeys();
+			$scope.multi = angular.copy($scope.selectedKeys.last());
+			canCoalesce = false;
 		};
 
 		// VIA tab; the settings themselves are part of the keyboard's metadata

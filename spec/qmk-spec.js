@@ -11,13 +11,21 @@ describe('RGB matrix generation', function() {
     return $qmk.generate(keys, options).map(function(e) { return e.matrix.join(); }).join(' ');
   }
 
-  it('should put pinned keys first, in the order they were pinned', function() {
-    $qmk.pin(keys, [keys[5], keys[1]]);
+  it('should put keys at their LED index, and number the rest around them', function() {
+    $qmk.assignLeds([keys[5], keys[1]], 0);
     expect(order()).toBe('1,2 0,1 0,0 0,2 1,0 1,1');
-    $qmk.pin(keys, [keys[3], keys[5]]); // appends; already-pinned keys don't move
-    expect(order()).toBe('1,2 0,1 1,0 0,0 0,2 1,1');
-    $qmk.unpin(keys);
+    $qmk.assignLeds([keys[1]], 3);
+    expect(order()).toBe('1,2 0,0 0,2 0,1 1,0 1,1');
+    $qmk.assignLeds(keys, null);
     expect(order()).toBe('0,0 0,1 0,2 1,0 1,1 1,2');
+  });
+
+  it('should still include every key if an LED index is taken or too high', function() {
+    keys[4].led = keys[2].led = 1;
+    keys[0].led = 50;
+    var entries = $qmk.generate(keys);
+    expect(order()).toBe('0,1 0,2 1,1 1,0 1,2 0,0');
+    expect(entries.map(function(e) { return e.led; })).toEqual([null,1,1,null,null,50]);
   });
 
   it('should support start corners and snaking', function() {
@@ -58,8 +66,8 @@ describe('RGB matrix generation', function() {
     expect(layout[1]).toEqual({x:112, y:0, flags:4});
   });
 
-  it('should save the pinned order with the layout', function() {
-    $qmk.pin(keys, [keys[5], keys[1]]);
+  it('should save the LED indexes with the layout', function() {
+    $qmk.assignLeds([keys[5], keys[1]], 0);
     var rows = $serial.serialize({meta:{}, keys:keys});
     expect(rows).toEqual([["0,0",{led:1},"0,1","0,2"],["1,0","1,1",{led:0},"1,2"]]);
     keys = $serial.deserialize(rows).keys;
@@ -144,21 +152,15 @@ describe('QMK layouts', function() {
     expect(keys.map($qmk.matrix)).toEqual([[4,0],[4,1],[4,7],null]);
   });
 
-  it('should leave excluded keys out of all output, but still let them be wired', function() {
-    var keys = $serial.deserialize([["0,0","0,1",{d:true},"x","0,2"]]).keys;
-    $qmk.exclude([keys[1], keys[2]], true);
-    expect($qmk.excluded(keys)).toEqual([keys[1]]);
+  it('should exclude keys from the layout & the RGB matrix separately', function() {
+    var keys = $serial.deserialize([["0,0",{nolayout:true},"0,1",{noled:true},"0,2"]]).keys;
     keys = roundTrip(keys);
     expect(exported(keys).map(function(k) { return k.matrix; })).toEqual([[0,0],[0,2]]);
-    expect($qmk.generate(keys).length).toBe(2);
-    $qmk.pin(keys, [keys[1]]);
-    expect($qmk.pinned(keys)).toEqual([]);
+    expect($qmk.generate(keys).map(function(e) { return e.matrix; })).toEqual([[0,0],[0,1]]);
     $qmk.assignAll(keys);
-    expect($qmk.layout(keys).map(function(e) { return e.matrix; })).toEqual([[0,0],[0,1]]);
-    $qmk.assignRow([keys[1]], 5, 6);
+    expect(keys.map($qmk.matrix)).toEqual([[0,0],[0,1],[0,1]]); // the excluded one isn't counted
+    $qmk.assignRow([keys[1]], 5, 6); // but it can still be wired, for VIA
     expect(keys[1].matrix).toEqual([5,6]);
-    $qmk.exclude(keys, false);
-    expect(exported(keys).length).toBe(3);
   });
 
   it('should prefer the matrix property over legends', function() {

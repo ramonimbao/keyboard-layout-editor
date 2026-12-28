@@ -96,7 +96,7 @@ html, body {
 #keyboard .hover .decal .keyborder,
 #keyboard .selected .decal .keyborder { border-style: dashed !important; border-width: 1px; }
 
-/* Matrix positions or LED indexes, shown over the keys on the QMK tab */
+/* Matrix positions or LED indexes, shown over the keys on the QMK tabs */
 #keyboard .led-indexes { pointer-events: none; }
 #keyboard .led-index {
   width: 32px;
