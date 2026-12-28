@@ -153,14 +153,12 @@ var $via = (typeof(exports) !== 'undefined') ? exports : {};
 		return map;
 	};
 
-	// Delete a layout option: its alternate keys go, and those of choice 0 are always shown
+	// Remove a layout option; its keys stay on the board, as ordinary ones
 	$via.removeGroup = function(keys, index) {
-		for(var i = keys.length-1; i >= 0; --i) {
-			var option = $via.option(keys[i]);
-			if(option && option[0] === index) {
-				if(option[1] === 0) { $via.setOption([keys[i]], null); } else { keys.splice(i, 1); }
-			}
-		}
+		$via.setOption(keys.filter(function(key) {
+			var option = $via.option(key);
+			return option && option[0] === index;
+		}), null);
 	};
 
 	function overlap(a, b) {
