@@ -62,7 +62,7 @@
 		}
 
 		// The selected tab; 0 == Properties, 1 == Kbd Properties, 3 == Custom Styles, 2 == Raw Data,
-		// 4 == Summary, 5 == Tools, 6 == QMK
+		// 4 == Summary, 5 == Tools, 6 == QMK, 7 == VIA
 		$scope.selTab = 0;
 
 		// An array used to keep track of the selected keys
@@ -498,6 +498,68 @@
 			$('#qmk-output').focus().select();
 			document.execCommand('copy');
 		};
+		$scope.excludedCount = function() { return $qmk.excluded($scope.keys()).length; };
+		$scope.excludeKeys = function(keys, exclude) {
+			canCoalesce = false;
+			transaction("exclude", function() { $qmk.exclude(keys, exclude); });
+			$scope.unselectAll();
+		};
+		// The keys that aren't shown by default in VIA, i.e. all but choice 0 of each layout option
+		$scope.alternateKeys = function() {
+			return $scope.keys().filter(function(key) {
+				var option = $via.option(key);
+				return option && option[1] !== 0;
+			});
+		};
+
+		// VIA tab; the settings themselves are part of the keyboard's metadata
+		$scope.via = { preview:true, chosen:{}, groups:[], problems:[], output:'' };
+		$scope.viaKeys = null; // the simulated layout, if it's being shown instead of the real keys
+		$scope.displayKeys = function() { return $scope.viaKeys || $scope.keys(); };
+		$scope.$watch(function() {
+			if($scope.selTab !== 7) { return null; }
+			return angular.toJson([$scope.serializedObjects, $scope.via.preview, $scope.via.chosen]);
+		}, function(json) {
+			$scope.viaKeys = null;
+			if(json === null) { return; }
+			var settings = angular.extend({ name:$scope.keyboard.meta.name }, $scope.keyboard.meta.via);
+			var result = $via.generate($scope.keys(), settings);
+			$scope.via.definition = result.definition;
+			$scope.via.problems = result.problems;
+			$scope.via.output = $via.toJson(result.definition);
+			$scope.via.groups = $via.groups($scope.keys(), settings);
+			$scope.via.groups.forEach(function(group) {
+				group.indexes = group.choices.map(function(name,i) { return i; });
+				if(!group.choices[$scope.via.chosen[group.index]]) { $scope.via.chosen[group.index] = 0; }
+			});
+			if($scope.via.preview) {
+				$scope.unselectAll(); // selected keys might not be visible
+				$scope.viaKeys = $via.simulate($scope.keys(), $scope.via.chosen).map(function(k) {
+					var key = angular.extend({}, k.key, { x:k.x, y:k.y, rotation_x:k.rotation_x, rotation_y:k.rotation_y });
+					renderKey(key);
+					return key;
+				});
+			}
+		});
+		$scope.updateVia = function() {
+			// Drop the empty settings, so that they aren't saved
+			function prune(obj) {
+				var result;
+				for(var prop in obj) {
+					var value = typeof(obj[prop]) === 'object' ? prune(obj[prop]) : obj[prop];
+					if(value !== undefined && value !== null && value !== '') { (result = result || {})[prop] = value; }
+				}
+				return result;
+			}
+			transaction("via", function() { $scope.keyboard.meta.via = prune($scope.meta.via); });
+		};
+		$scope.copyViaOutput = function() {
+			$('#via-output').focus().select();
+			document.execCommand('copy');
+		};
+		$scope.downloadVia = function() {
+			saveAs(new Blob([$scope.via.output], {type:"application/json"}), $scope.getFilename()+"-via.json");
+		};
 
 		$scope.moveSingleLegends = function() {
 			var keys = $scope.selectedKeys.length > 0 ? $scope.selectedKeys : $scope.keys();
@@ -630,7 +692,7 @@
 		$scope.kbHeight = 0;
 		$scope.calcKbHeight = function() {
 			var right = 0, bottom = 0;
-			$scope.keys().forEach(function(key) {
+			$scope.displayKeys().forEach(function(key) {
 				right = Math.max(right, key.bbox.x2);
 				bottom = Math.max(bottom, key.bbox.y2);
 			});
@@ -1387,6 +1449,7 @@
 		// selection action.
 		var doingMarqueeSelect = false;
 		$scope.selectClick = function(event) {
+			if($scope.viaKeys) { event.preventDefault(); return; } // only a simulation; can't be edited
 			var kbElem = $("#keyboard");
 			$scope.selRect = { display:"none", x:event.pageX, y:event.pageY, l:event.pageX, t:event.pageY, w:0, h:0 };
 			$scope.selRect.kb = { 	left: kbElem.position().left + parseInt(kbElem.css('margin-left'),10),
