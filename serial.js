@@ -269,7 +269,8 @@ var $serial = (typeof(exports) !== 'undefined') ? exports : {};
 			serializeProp(props, "d", key.decal || false, false);
 			serializeProp(props, "led", key.led, undefined);
 			serializeProp(props, "matrix", key.matrix, undefined);
-			serializeProp(props, "exclude", key.exclude || false, false);
+			serializeProp(props, "nolayout", key.nolayout || false, false);
+			serializeProp(props, "noled", key.noled || false, false);
 			if(!isEmptyObject(props)) { row.push(props); }
 			current.labels = ordered.labels;
 			row.push(ordered.labels.join("\n").trimEnd());
@@ -332,7 +333,8 @@ var $serial = (typeof(exports) !== 'undefined') ? exports : {};
 						current.nub = current.stepped = current.decal = false;
 						delete current.led;
 						delete current.matrix;
-						delete current.exclude;
+						delete current.nolayout;
+						delete current.noled;
 
 					} else {
 						if(key.r != null) { if(k!=0) {deserializeError("'r' can only be used on the first key in a row", key);} current.rotation_angle = key.r; }
@@ -362,7 +364,8 @@ var $serial = (typeof(exports) !== 'undefined') ? exports : {};
 						if(key.d) { current.decal = key.d; }
 						if(typeof key.led === 'number') { current.led = key.led; }
 						if(key.matrix instanceof Array) { current.matrix = key.matrix; }
-						if(key.exclude) { current.exclude = true; }
+						if(key.nolayout) { current.nolayout = true; }
+						if(key.noled) { current.noled = true; }
 						if(key.g != null) { current.ghost = key.g; }
 						if(key.sm) { current.sm = key.sm; }
 						if(key.sb) { current.sb = key.sb; }

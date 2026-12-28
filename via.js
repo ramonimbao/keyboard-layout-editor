@@ -181,7 +181,7 @@ var $via = (typeof(exports) !== 'undefined') ? exports : {};
 			}
 			others.push(option);
 		});
-		if(unmapped) { problems.push(unmapped + ' key(s) have no matrix position. Set them on the QMK tab, or with "row,col" legends.'); }
+		if(unmapped) { problems.push(unmapped + ' key(s) have no matrix position. Set them on the QMK Layout tab, or with "row,col" legends.'); }
 		if(duplicates.length) { problems.push('Matrix positions used by keys that can be shown together: ' + duplicates.join(' / ') + '.'); }
 		if((settings.rows && settings.rows < rows) || (settings.cols && settings.cols < cols)) {
 			problems.push('The keys need a matrix of at least ' + rows + ' rows and ' + cols + ' columns.');

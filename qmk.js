@@ -8,10 +8,11 @@ var $qmk = (typeof(exports) !== 'undefined') ? exports : {};
 	// matrix; otherwise, that's read from a "row,col" legend.
 	//
 	// In QMK's 'rgb_matrix.layout', the position of an entry is its LED index, i.e. its place in the
-	// physical LED chain.  Keys with a 'led' property are pinned to the start of the
-	// chain, in ascending order; all the other keys are numbered after them.  This lets
-	// boards that only have a few real LEDs still map every key, which QMK's reactive
-	// effects require.
+	// physical LED chain.  Keys with a 'led' property have that index; all the other keys
+	// are numbered around them.  This lets boards that only have a few real LEDs still map
+	// every key, which QMK's reactive effects require.
+	//
+	// The 'nolayout' & 'noled' properties exclude a key from the layout & the RGB matrix.
 
 	var LED_FLAG_KEYLIGHT = 4;
 
@@ -20,8 +21,8 @@ var $qmk = (typeof(exports) !== 'undefined') ? exports : {};
 	// Decals & ghosts aren't physical keys
 	function isPhysical(key) { return !key.decal && !key.ghost; }
 
-	// Keys with the 'exclude' property are left out of everything we generate for QMK
-	function isMappable(key) { return isPhysical(key) && !key.exclude; }
+	function inLayout(key) { return isPhysical(key) && !key.nolayout; }
+	function hasLed(key) { return isPhysical(key) && !key.noled; }
 
 	// Center of the key in key-units, taking rotation into account
 	$qmk.center = function(key) {
@@ -63,41 +64,17 @@ var $qmk = (typeof(exports) !== 'undefined') ? exports : {};
 
 	// Number every key by its physical row & its order within that row
 	$qmk.assignAll = function(keys) {
-		var entries = keys.filter(isMappable).map(function(key) { return { key:key, center:$qmk.center(key) }; });
+		var entries = keys.filter(inLayout).map(function(key) { return { key:key, center:$qmk.center(key) }; });
 		groupRows(entries, 1).forEach(function(row,r) {
 			$qmk.assignRow(row.map(function(e) { return e.key; }), r, 0);
 		});
 	};
 
-	// The pinned keys, in chain order
-	$qmk.pinned = function(keys) {
-		return keys.filter(function(key) { return isPinned(key) && isMappable(key); })
-			.sort(function(a,b) { return a.led - b.led; });
-	};
-
-	// Append keys to the end of the pinned chain, in the order given
-	$qmk.pin = function(keys, toPin) {
-		var chain = $qmk.pinned(keys);
-		toPin.forEach(function(key) {
-			if(isMappable(key) && chain.indexOf(key) < 0) { chain.push(key); }
+	// Give the keys consecutive LED indexes, in the order given; null removes them instead
+	$qmk.assignLeds = function(keys, first) {
+		keys.filter(isPhysical).forEach(function(key,i) {
+			if(first === null) { delete key.led; } else { key.led = first + i; }
 		});
-		$qmk.unpin(keys);
-		chain.forEach(function(key,i) { key.led = i; });
-	};
-
-	$qmk.unpin = function(keys) {
-		keys.forEach(function(key) { delete key.led; });
-	};
-
-	// Exclude keys from everything we generate for QMK, or include them again
-	$qmk.exclude = function(keys, exclude) {
-		keys.forEach(function(key) {
-			if(!exclude) { delete key.exclude; }
-			else if(isPhysical(key)) { key.exclude = true; }
-		});
-	};
-	$qmk.excluded = function(keys) {
-		return keys.filter(function(key) { return isPhysical(key) && key.exclude; });
 	};
 
 	// Group entries into physical rows, top to bottom (or the reverse, if ydir is -1)
@@ -123,17 +100,24 @@ var $qmk = (typeof(exports) !== 'undefined') ? exports : {};
 		}, []);
 	}
 
-	// Returns one entry per LED, in chain order: { center, pinned, matrix, x, y }
+	// Returns one entry per LED, in chain order: { center, led, matrix, x, y }.  An entry's 'led'
+	// can differ from its place, if that index was already taken or is past the end.
 	// options: { start:'TL'|'TR'|'BL'|'BR', snake:bool, maxX:number, maxY:number }
 	$qmk.generate = function(keys, options) {
 		options = options || {};
 		var maxX = options.maxX || 224, maxY = options.maxY || 64;
 		function entry(key) {
-			return { center: $qmk.center(key), pinned: isPinned(key), matrix: $qmk.matrix(key) };
+			return { center: $qmk.center(key), led: isPinned(key) ? key.led : null, matrix: $qmk.matrix(key) };
 		}
-		var pinned = $qmk.pinned(keys).map(entry);
-		var rest = keys.filter(function(key) { return isMappable(key) && !isPinned(key); }).map(entry);
-		var entries = pinned.concat(sortEntries(rest, options.start || 'TL', options.snake));
+		keys = keys.filter(hasLed);
+		var pinned = keys.filter(isPinned).sort(function(a,b) { return a.led - b.led; }).map(entry);
+		var rest = keys.filter(function(key) { return !isPinned(key); }).map(entry);
+		rest = sortEntries(rest, options.start || 'TL', options.snake);
+		var entries = [];
+		while(pinned.length || rest.length) {
+			var usePinned = pinned.length && (pinned[0].led <= entries.length || !rest.length);
+			entries.push((usePinned ? pinned : rest).shift());
+		}
 
 		// Scale the positions to fill the whole coordinate space
 		function scale(axis, max) {
@@ -150,7 +134,7 @@ var $qmk = (typeof(exports) !== 'undefined') ? exports : {};
 
 	// Returns the entries for a QMK 'layouts' macro, in KLE order, plus each key's center
 	$qmk.layout = function(keys) {
-		keys = keys.filter(isMappable);
+		keys = keys.filter(inLayout);
 		$serial.sortKeys(keys);
 		// Move the layout to the origin; QMK doesn't allow any negative coordinates
 		var minx = Infinity, miny = Infinity;
