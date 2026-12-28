@@ -15,6 +15,7 @@ var $qmk = (typeof(exports) !== 'undefined') ? exports : {};
 	// The 'nolayout' & 'noled' properties exclude a key from the layout & the RGB matrix.
 
 	var LED_FLAG_KEYLIGHT = 4;
+	var MAX_X = 224, MAX_Y = 64; // the size of QMK's LED coordinate space
 
 	function isPinned(key) { return typeof(key.led) === 'number'; }
 
@@ -102,10 +103,9 @@ var $qmk = (typeof(exports) !== 'undefined') ? exports : {};
 
 	// Returns one entry per LED, in chain order: { center, led, matrix, x, y }.  An entry's 'led'
 	// can differ from its place, if that index was already taken or is past the end.
-	// options: { start:'TL'|'TR'|'BL'|'BR', snake:bool, maxX:number, maxY:number }
+	// options: { start:'TL'|'TR'|'BL'|'BR', snake:bool }
 	$qmk.generate = function(keys, options) {
 		options = options || {};
-		var maxX = options.maxX || 224, maxY = options.maxY || 64;
 		function entry(key) {
 			return { center: $qmk.center(key), led: isPinned(key) ? key.led : null, matrix: $qmk.matrix(key) };
 		}
@@ -127,8 +127,8 @@ var $qmk = (typeof(exports) !== 'undefined') ? exports : {};
 				e[axis] = Math.round(range > 0.0001 ? (e.center[axis] - lo) / range * max : max / 2);
 			});
 		}
-		scale('x', maxX);
-		scale('y', maxY);
+		scale('x', MAX_X);
+		scale('y', MAX_Y);
 		return entries;
 	};
 
