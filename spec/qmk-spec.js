@@ -144,6 +144,23 @@ describe('QMK layouts', function() {
     expect(keys.map($qmk.matrix)).toEqual([[4,0],[4,1],[4,7],null]);
   });
 
+  it('should leave excluded keys out of all output, but still let them be wired', function() {
+    var keys = $serial.deserialize([["0,0","0,1",{d:true},"x","0,2"]]).keys;
+    $qmk.exclude([keys[1], keys[2]], true);
+    expect($qmk.excluded(keys)).toEqual([keys[1]]);
+    keys = roundTrip(keys);
+    expect(exported(keys).map(function(k) { return k.matrix; })).toEqual([[0,0],[0,2]]);
+    expect($qmk.generate(keys).length).toBe(2);
+    $qmk.pin(keys, [keys[1]]);
+    expect($qmk.pinned(keys)).toEqual([]);
+    $qmk.assignAll(keys);
+    expect($qmk.layout(keys).map(function(e) { return e.matrix; })).toEqual([[0,0],[0,1]]);
+    $qmk.assignRow([keys[1]], 5, 6);
+    expect(keys[1].matrix).toEqual([5,6]);
+    $qmk.exclude(keys, false);
+    expect(exported(keys).length).toBe(3);
+  });
+
   it('should prefer the matrix property over legends', function() {
     var keys = $serial.deserialize([[{matrix:[4,13]},"0,1","0,2"]]).keys;
     expect(keys.map($qmk.matrix)).toEqual([[4,13],[0,2]]);

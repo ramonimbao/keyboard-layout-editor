@@ -109,7 +109,8 @@ html, body {
   background-color: #666;
 }
 #keyboard .led-index.pinned { background-color: #c9302c; }
-#qmk-output, #qmk-import { font-family: monospace; font-size: 12px; }
+#keyboard .excluded { opacity: 0.3; }
+#qmk-output, #qmk-import, #via-output { font-family: monospace; font-size: 12px; }
 
 /* Key labels */
 .keylabel>div { display: table-cell; position: static !important; }

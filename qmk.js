@@ -18,7 +18,10 @@ var $qmk = (typeof(exports) !== 'undefined') ? exports : {};
 	function isPinned(key) { return typeof(key.led) === 'number'; }
 
 	// Decals & ghosts aren't physical keys
-	function isMappable(key) { return !key.decal && !key.ghost; }
+	function isPhysical(key) { return !key.decal && !key.ghost; }
+
+	// Keys with the 'exclude' property are left out of everything we generate for QMK
+	function isMappable(key) { return isPhysical(key) && !key.exclude; }
 
 	// Center of the key in key-units, taking rotation into account
 	$qmk.center = function(key) {
@@ -46,8 +49,9 @@ var $qmk = (typeof(exports) !== 'undefined') ? exports : {};
 
 	// Give the keys consecutive columns in a single matrix row, from left to right.  If
 	// row or col is null, the keys keep their current one; keys without one are skipped.
+	// Includes excluded keys, since VIA still needs to know their position.
 	$qmk.assignRow = function(keys, row, col) {
-		keys.filter(isMappable).sort(function(a,b) {
+		keys.filter(isPhysical).sort(function(a,b) {
 			return $qmk.center(a).x - $qmk.center(b).x;
 		}).forEach(function(key,i) {
 			var current = $qmk.matrix(key);
@@ -83,6 +87,17 @@ var $qmk = (typeof(exports) !== 'undefined') ? exports : {};
 
 	$qmk.unpin = function(keys) {
 		keys.forEach(function(key) { delete key.led; });
+	};
+
+	// Exclude keys from everything we generate for QMK, or include them again
+	$qmk.exclude = function(keys, exclude) {
+		keys.forEach(function(key) {
+			if(!exclude) { delete key.exclude; }
+			else if(isPhysical(key)) { key.exclude = true; }
+		});
+	};
+	$qmk.excluded = function(keys) {
+		return keys.filter(function(key) { return isPhysical(key) && key.exclude; });
 	};
 
 	// Group entries into physical rows, top to bottom (or the reverse, if ydir is -1)

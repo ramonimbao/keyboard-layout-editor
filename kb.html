@@ -38,6 +38,7 @@ All rights reserved.
 <script type="text/javascript" src="render.js"></script>
 <script type="text/javascript" src="serial.js"></script>
 <script type="text/javascript" src="qmk.js"></script>
+<script type="text/javascript" src="via.js"></script>
 <script type="text/javascript" src="kb.js"></script>
 </head>
 <body ng-controller="kbCtrl"
@@ -200,7 +201,7 @@ Nav Bar / Header
   <!--***********************************************
   Main Keyboard Preview/Editor area
   ************************************************-->
-  <div id="keyboard" ng-cloak tabindex="0"
+  <div id="keyboard" ng-cloak tabindex="{{viaKeys ? -1 : 0}}"
      ui-keydown="{ left:'moveKeys(-moveStep,0,$event)',
                  right:'moveKeys(moveStep,0,$event)',
                  up:'moveKeys(0,-moveStep,$event)',
@@ -235,11 +236,11 @@ Nav Bar / Header
 
     <div id='keyboard-bg'
          ng-attr-style="height:{{kbHeight}}px; width:{{kbWidth}}px; background-color:{{keyboard.meta.backcolor}}; border-radius: {{keyboard.meta.radii || '6px'}}; {{keyboard.meta.background.style}}">
-      <div ng-repeat="key in keys()"
+      <div ng-repeat="key in displayKeys()"
          class="key {{key.profile}}"
          ng-mouseover="hoveredKey=key"
          ng-mouseleave="hoveredKey=null"
-         ng-class="{hover: hoveredKey==key, selected: selectedKeys.indexOf(key)>=0, HOMING:key.nub}"
+         ng-class="{hover: hoveredKey==key, selected: selectedKeys.indexOf(key)>=0, HOMING:key.nub, excluded:selTab==6 && key.exclude}"
          ng-bind-html="key.html">
       </div>
       <div ng-if="selTab==6" class="led-indexes">
@@ -271,6 +272,7 @@ Nav Bar / Header
     <li ng-class="{active:selTab==4}"><a ng-click="selTab=4" data-toggle="tab"><i class="fa fa-file-text-o"></i> Summary</a></li>
     <li ng-class="{active:selTab==5}"><a ng-click="selTab=5" data-toggle="tab"><i class="fa fa-wrench"></i> Tools</a></li>
     <li ng-class="{active:selTab==6}"><a ng-click="selTab=6" data-toggle="tab"><i class="fa fa-cogs"></i> QMK</a></li>
+    <li ng-class="{active:selTab==7}"><a ng-click="selTab=7" data-toggle="tab"><i class="fa fa-list-alt"></i> VIA</a></li>
   </ul>
   <div id="tab-content" class='col-md-12 col-lg-12 row' ui-keydown="{esc:'focusKb()'}" ng-cloak>
 
@@ -918,6 +920,15 @@ Nav Bar / Header
           <button type="button" class="btn btn-default" id="view-rgb" ng-class="{active:qmk.view=='rgb'}" ng-click="qmk.view='rgb'">RGB matrix</button>
         </div>
 
+        <h5>Excluded keys:</h5>
+        <p>Excluded keys are left out of both the layout and the RGB matrix. They stay in the VIA definition.</p>
+        <div class="btn-group btn-group-xs">
+          <button type="button" class="btn btn-success" id="exclude-keys" ng-click="excludeKeys(selectedKeys, true)" ng-disabled="!selectedKeys.length">Exclude selected</button>
+          <button type="button" class="btn btn-default" id="include-keys" ng-click="excludeKeys(selectedKeys, false)" ng-disabled="!selectedKeys.length">Include selected</button>
+          <button type="button" class="btn btn-default" id="include-all" ng-click="excludeKeys(keys(), false)" ng-disabled="!excludedCount()">Include all ({{excludedCount()}})</button>
+        </div>
+        <button type="button" class="btn btn-default btn-xs" id="exclude-alternates" ng-click="excludeKeys(alternateKeys(), true)" ng-disabled="!alternateKeys().length">Exclude alternate VIA layouts</button>
+
         <div ng-show="qmk.view=='layout'">
           <h5>Matrix positions:</h5>
           <p>Number every key by its physical row, then fix the ones that are wired differently: select them, and set the matrix row and the column of the leftmost key. Leave either one blank to keep it as it is.</p>
@@ -968,10 +979,71 @@ Nav Bar / Header
           {{qmk.unmapped}} key(s) have no matrix position. Set them under <b>Matrix &amp; layout</b>, or with <code>row,col</code> legends as in a VIA layout.
         </div>
         <div class="alert alert-warning" id="qmk-duplicates" ng-show="qmk.duplicates">
-          Matrix positions used by more than one key: {{qmk.duplicates}}. If these are alternate layouts, delete the extra keys first.
+          Matrix positions used by more than one key: {{qmk.duplicates}}. If these are alternate layouts, exclude the extra keys.
         </div>
         <textarea id="qmk-output" class="form-control" rows="18" readonly ng-model="qmk.output"></textarea>
         <button type="button" class="btn btn-success btn-xs" style="margin-top:4px;" ng-click="copyQmkOutput()"><i class="fa fa-copy"></i> Copy</button>
+      </div>
+    </div>
+
+    <!-- VIA -->
+    <div id="via" ng-class="{hidden:selTab!=7}">
+      <div class="col-md-5 col-lg-5 row">
+        <h5>Layout options:</h5>
+        <div class="btn-group btn-group-sm" style="margin-bottom:8px;">
+          <button type="button" class="btn btn-default" id="via-preview" ng-class="{active:via.preview}" ng-click="via.preview=true">Simulate VIA</button>
+          <button type="button" class="btn btn-default" id="via-all" ng-class="{active:!via.preview}" ng-click="via.preview=false">Show all keys</button>
+        </div>
+        <p ng-hide="via.groups.length">Give keys a bottom-right legend of <code>option,choice</code> to add layout options, e.g. <code>0,0</code> for the default keys and <code>0,1</code> for their alternates.</p>
+        <table class="table table-condensed" ng-show="via.groups.length">
+          <thead><tr><th>#</th><th>Setting</th><th>Name</th><th>Choices (optional)</th></tr></thead>
+          <tbody>
+            <tr ng-repeat="group in via.groups track by group.index" class="form-group-sm">
+              <td>{{group.index}}</td>
+              <td>
+                <input type="checkbox" id="via-choice-{{group.index}}" ng-if="group.toggle" ng-checked="via.chosen[group.index]==1" ng-click="via.chosen[group.index]=1-via.chosen[group.index]" ng-disabled="!via.preview">
+                <select class="form-control" id="via-choice-{{group.index}}" ng-if="!group.toggle" ng-model="via.chosen[group.index]" ng-options="i as group.choices[i] for i in group.indexes" ng-disabled="!via.preview"></select>
+              </td>
+              <td><input type="text" class="form-control" id="via-label-{{group.index}}" placeholder="Layout option {{group.index}}" ng-model="meta.via.labels[group.index]" ng-change="updateVia()"></td>
+              <td><input type="text" class="form-control" id="via-choices-{{group.index}}" placeholder="e.g. ANSI, ISO" ng-model="meta.via.choices[group.index]" ng-change="updateVia()"></td>
+            </tr>
+          </tbody>
+        </table>
+
+        <h5>Keyboard:</h5>
+        <div class="form-inline form-group-sm">
+          <p><label>Name <input type="text" class="form-control" id="via-name" placeholder="{{keyboard.meta.name}}" ng-model="meta.via.name" ng-change="updateVia()"></label></p>
+          <p>
+            <label>Vendor ID <input type="text" class="form-control" style="width:90px;" id="via-vendor" placeholder="0x0000" ng-model="meta.via.vendorId" ng-change="updateVia()"></label>
+            <label>Product ID <input type="text" class="form-control" style="width:90px;" id="via-product" placeholder="0x0000" ng-model="meta.via.productId" ng-change="updateVia()"></label>
+          </p>
+          <p>
+            <label>Matrix rows <input type="number" class="form-control" style="width:70px;" id="via-rows" min="1" placeholder="{{via.definition.matrix.rows}}" ng-model="meta.via.rows" ng-change="updateVia()"></label>
+            <label>Columns <input type="number" class="form-control" style="width:70px;" id="via-cols" min="1" placeholder="{{via.definition.matrix.cols}}" ng-model="meta.via.cols" ng-change="updateVia()"></label>
+          </p>
+          <p class="help-block">These must match the firmware's matrix size. Leave them blank to use the highest row and column on the keys.</p>
+          <p><label>Lighting menu
+            <select class="form-control" id="via-lighting" ng-model="meta.via.lighting" ng-change="updateVia()">
+              <option value="">None</option>
+              <option value="qmk_backlight">Backlight</option>
+              <option value="qmk_rgblight">RGB underglow</option>
+              <option value="qmk_backlight_rgblight">Backlight &amp; RGB underglow</option>
+              <option value="qmk_rgb_matrix">RGB matrix</option>
+            </select>
+          </label></p>
+        </div>
+      </div>
+
+      <div class="col-md-7 col-lg-7">
+        <h5>VIA definition (v3):</h5>
+        <div class="alert alert-warning" id="via-problems" ng-show="via.problems.length">
+          <div ng-repeat="problem in via.problems track by $index">{{problem}}</div>
+        </div>
+        <textarea id="via-output" class="form-control" rows="22" wrap="off" readonly ng-model="via.output"></textarea>
+        <div class="btn-group btn-group-xs" style="margin-top:4px;">
+          <button type="button" class="btn btn-success" ng-click="copyViaOutput()"><i class="fa fa-copy"></i> Copy</button>
+          <button type="button" class="btn btn-default" id="via-download" ng-click="downloadVia()"><i class="fa fa-download"></i> Download</button>
+        </div>
       </div>
     </div>
 
