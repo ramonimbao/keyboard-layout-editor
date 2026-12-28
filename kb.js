@@ -482,16 +482,20 @@
 			});
 		}
 
-		// The QMK properties of the selected keys
+		// The QMK & VIA properties of the selected keys
 		$scope.$watch(function() {
-			if(!$scope.isQmkTab()) { return null; }
+			if(!$scope.isQmkTab() && $scope.selTab !== 7) { return null; }
 			var shown = shownKeys($scope.selectedKeys);
 			return angular.toJson($scope.selectedKeys.map(function(key,i) {
-				return [$scope.keys().indexOf(key), shown[i] && shown[i].x, shown[i] && shown[i].matrix, key.matrix, $qmk.matrix(key), key.led, key.nolayout, key.noled];
+				return [$scope.keys().indexOf(key), shown[i] && shown[i].x, shown[i] && shown[i].matrix, key.matrix, $qmk.matrix(key), key.led, key.nolayout, key.noled, $via.option(key)];
 			}));
 		}, function(json) {
 			if(json === null) { return; }
 			var keys = shownKeys($scope.selectedKeys), props = $scope.qmk.key = { row:null, col:null, led:null };
+			// The layout option is null if it's not the same for all the keys
+			var options = $scope.selectedKeys.map(function(key) { return $via.option(key) || ['', null]; });
+			props.group = options.length && options.every(function(o) { return o[0] === options[0][0]; }) ? options[0][0] : null;
+			props.choice = options.length && options.every(function(o) { return String(o) === String(options[0]); }) ? options[0][1] : null;
 			props.nolayout = keys.length > 0 && keys.every(function(key) { return key.nolayout; });
 			props.noled = keys.length > 0 && keys.every(function(key) { return key.noled; });
 			var firstKey = $scope.selectedKeys[0]; // the LEDs are in selection order
@@ -540,7 +544,13 @@
 			});
 		};
 		$scope.assignMatrixAll = function() {
-			assignMatrix($scope.keys(), $qmk.assignAll);
+			// If there are VIA alternates, those have to be matched up with the default keys
+			if($scope.selTab !== 7 && !$scope.via.groups.length) {
+				assignMatrix($scope.keys(), $qmk.assignAll);
+			} else {
+				canCoalesce = false;
+				transaction("matrix", function() { $via.assignMatrix($scope.keys()); });
+			}
 		};
 		$scope.importQmk = function() {
 			$scope.qmk.importError = '';
@@ -584,8 +594,15 @@
 			if(json === null) { return; }
 			var settings = angular.extend({ name:$scope.keyboard.meta.name }, $scope.keyboard.meta.via);
 			$scope.via.groups = $via.groups($scope.keys(), settings);
+			// Forget the choices for any options that are gone
+			for(var index in $scope.via.chosen) {
+				if(!$scope.via.groups.some(function(group) { return group.index === +index; })) { delete $scope.via.chosen[index]; }
+			}
 			$scope.via.groups.forEach(function(group) {
 				group.indexes = group.choices.map(function(name,i) { return i; });
+				group.choiceList = group.choices.map(function(name,i) {
+					return { value:i, name:i + ': ' + (group.toggle ? (i ? 'On' : 'Off (default)') : name) };
+				}).concat({ value:'new', name:'New choice' });
 				if(!group.choices[$scope.via.chosen[group.index]]) { $scope.via.chosen[group.index] = 0; }
 			});
 			if($scope.selTab === 7) {
@@ -593,6 +610,10 @@
 				$scope.via.definition = result.definition;
 				$scope.via.problems = result.problems;
 				$scope.via.output = $via.toJson(result.definition);
+				$scope.via.suggestions = $via.suggest($scope.keys());
+				$scope.via.groupList = [{ value:'', name:'None (always shown)' }].concat($scope.via.groups.map(function(group) {
+					return { value:group.index, name:group.index + ': ' + group.name };
+				}), { value:'new', name:'New layout option' });
 			}
 			// The QMK tabs have no need for this if there aren't any layout options
 			if($scope.via.preview && ($scope.selTab === 7 || $scope.via.groups.length)) {
@@ -603,8 +624,8 @@
 				});
 				// Don't leave anything selected that can't be seen
 				var visible = $scope.visibleKeys();
-				if($scope.selTab === 7 || $scope.selectedKeys.some(function(key) { return visible.indexOf(key) < 0; })) {
-					$scope.selectedKeys = $scope.selTab === 7 ? [] : $scope.selectedKeys.filter(function(key) { return visible.indexOf(key) >= 0; });
+				if($scope.selectedKeys.some(function(key) { return visible.indexOf(key) < 0; })) {
+					$scope.selectedKeys = $scope.selectedKeys.filter(function(key) { return visible.indexOf(key) >= 0; });
 					$scope.multi = $scope.selectedKeys.length ? angular.copy($scope.selectedKeys.last()) : {};
 				}
 			}
@@ -623,16 +644,120 @@
 				});
 			}
 		};
-		$scope.updateVia = function() {
-			// Drop the empty settings, so that they aren't saved
-			function prune(obj) {
-				var result;
-				for(var prop in obj) {
-					var value = typeof(obj[prop]) === 'object' ? prune(obj[prop]) : obj[prop];
-					if(value !== undefined && value !== null && value !== '') { (result = result || {})[prop] = value; }
+		// Make changes to the layout options.  Gives fn the VIA settings, to be modified; it can
+		// return the [group,choice] that should be shown afterwards.
+		function changeOptions(fn) {
+			$scope.via.error = '';
+			canCoalesce = false;
+			var error = null;
+			transaction("via-options", function() {
+				var via = angular.extend({ labels:{}, choices:{} }, angular.copy($scope.keyboard.meta.via));
+				var show;
+				try { show = fn(via); } catch(e) { error = e; return; }
+				var map = $via.compact($scope.keys());
+				function renumber(obj) {
+					var result = {};
+					for(var index in map) { if(obj[index] !== undefined) { result[map[index]] = obj[index]; } }
+					return result;
 				}
-				return result;
+				via.labels = renumber(via.labels);
+				via.choices = renumber(via.choices);
+				$scope.via.chosen = renumber($scope.via.chosen);
+				if(show) { $scope.via.chosen[map[show[0]]] = show[1]; }
+				$scope.keyboard.meta.via = prune(via);
+				$scope.keys().forEach(renderKey);
+			});
+			canCoalesce = false;
+			$scope.meta = angular.copy($scope.keyboard.meta);
+			if(error !== null) {
+				if(typeof(error) !== 'string') { throw error; }
+				// Nothing was changed, so there's nothing to undo either
+				$scope.dirty = undoStack.pop().dirty;
+				$scope.via.error = error;
 			}
+		}
+		$scope.addSuggestions = function(suggestions) {
+			changeOptions(function(via) {
+				var show;
+				suggestions.forEach(function(s) {
+					show = $via.addAlternate($scope.keys(), s.base, s.create());
+					via.labels[show[0]] = s.name;
+					via.choices[show[0]] = s.choices;
+				});
+				return suggestions.length === 1 ? show : null;
+			});
+			$scope.unselectAll();
+		};
+		// Give each of the selected keys an alternate that's split up
+		$scope.splitKeys = function() {
+			var text = ($scope.via.widths || '').trim();
+			changeOptions(function(via) {
+				var widths = text ? text.split(/[\s,;+]+/).map(Number) : null, show;
+				var keys = $scope.selectedKeys.filter(function(key) { return !key.decal; });
+				var pieces = keys.map(function(key) { return $via.split(key, widths); }); // check them all first
+				keys.forEach(function(key, i) {
+					var added = !$via.option(key);
+					show = $via.addAlternate($scope.keys(), [key], pieces[i]);
+					var name = (key.labels.filter(function(label) { return label; })[0] || '');
+					if(added && /^[A-Za-z][\w ]+$/.test(name)) { via.labels[show[0]] = 'Split ' + name; }
+				});
+				return keys.length === 1 ? show : null;
+			});
+		};
+		// Copy the selected keys as a new choice, to be rearranged by hand
+		$scope.copyAsAlternate = function() {
+			var added = [];
+			changeOptions(function() {
+				added = $via.duplicate($scope.selectedKeys);
+				return $via.addAlternate($scope.keys(), $scope.selectedKeys, added);
+			});
+			if(!$scope.via.error) {
+				// The simulation would hide the effect of moving the whole choice
+				$scope.via.preview = false;
+				$scope.selectedKeys = added;
+				$scope.multi = angular.copy(added.last());
+			}
+		};
+		$scope.removeOption = function(index) {
+			changeOptions(function(via) {
+				$via.removeGroup($scope.keys(), index);
+				delete via.labels[index];
+				delete via.choices[index];
+			});
+		};
+		$scope.choiceList = function() {
+			var index = $scope.qmk.key.group, group = $scope.via.groups.filter(function(g) { return g.index === index; })[0];
+			return group ? group.choiceList : [];
+		};
+		$scope.updateOption = function(prop) {
+			var props = $scope.qmk.key;
+			changeOptions(function() {
+				var keys = $scope.keys(), group = props.group, choice = props.choice;
+				if(group === '') { $via.setOption($scope.selectedKeys, null); return; }
+				if(prop === 'group') { choice = 0; }
+				if(group === 'new') { group = $via.nextGroup(keys); }
+				else if(choice === 'new') { choice = $via.nextChoice(keys, group); }
+				$via.setOption($scope.selectedKeys, group, choice);
+				return [group, choice];
+			});
+		};
+		$scope.replaceLegends = function() {
+			canCoalesce = false;
+			transaction("via-legends", function() {
+				$via.replaceLegends($scope.keys());
+				$scope.keys().forEach(renderKey);
+			});
+		};
+		// Drop the empty settings, so that they aren't saved
+		function prune(obj) {
+			var result;
+			for(var prop in obj) {
+				var value = typeof(obj[prop]) === 'object' ? prune(obj[prop]) : obj[prop];
+				if(value !== undefined && value !== null && value !== '') { (result = result || {})[prop] = value; }
+			}
+			return result;
+		}
+		$scope.updateVia = function() {
 			transaction("via", function() { $scope.keyboard.meta.via = prune($scope.meta.via); });
 		};
 		$scope.copyViaOutput = function() {
@@ -1531,7 +1656,6 @@
 		// selection action.
 		var doingMarqueeSelect = false;
 		$scope.selectClick = function(event) {
-			if($scope.viaKeys && $scope.selTab === 7) { event.preventDefault(); return; } // only a simulation; can't be edited
 			var kbElem = $("#keyboard");
 			$scope.selRect = { display:"none", x:event.pageX, y:event.pageY, l:event.pageX, t:event.pageY, w:0, h:0 };
 			$scope.selRect.kb = { 	left: kbElem.position().left + parseInt(kbElem.css('margin-left'),10),
